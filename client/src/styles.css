@@ -3053,7 +3053,16 @@ table.ledger {
 }
 .toast-square .toast-mark,
 .toast-paid .toast-mark {
-  stroke: var(--hl-solid);
+  stroke: var(--toast-mark, var(--hl-solid));
+}
+/* Toasts are light in dark mode, where yellow would barely show: draw the tick in the toast's ink. */
+:root[data-theme='dark'] {
+  --toast-mark: currentColor;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --toast-mark: currentColor;
+  }
 }
 .toast-mark .ring {
   stroke-dasharray: 54;
