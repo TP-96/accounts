@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { SessionProvider, useSession } from './lib/session.jsx';
 import Layout from './components/Layout.jsx';
 import Auth from './pages/Auth.jsx';
@@ -17,9 +17,13 @@ import { Loading } from './components/ui.jsx';
 function Gate() {
   const { loading, user, household } = useSession();
   const { pathname } = useLocation();
+  const [params] = useSearchParams();
   if (loading) return <Loading />;
   if (!user) return <Auth />;
   if (!household) return <Onboard />;
+  // Already in a house and opened someone's invite link: offer to join that house too.
+  const invite = (params.get('invite') || '').trim().toUpperCase();
+  if (invite && pathname === '/' && invite !== household.inviteCode) return <Navigate to={`/houses/new?invite=${encodeURIComponent(invite)}`} replace />;
   return (
     <Routes>
       <Route element={<Layout />}>

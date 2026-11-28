@@ -28,14 +28,14 @@ async function copyText(text, toast, done) {
 }
 
 /** People who used the invite code and are waiting for an admin to let them in. */
-function JoinRequests({ requests }) {
+export function JoinRequests({ requests }) {
   const { refresh, bump, toast } = useSession();
   const [busy, setBusy] = useState(null);
   const answer = async (j, approve) => {
     setBusy(j.id);
     try {
       await api.post(`/household/requests/${j.id}/${approve ? 'approve' : 'reject'}`);
-      toast(approve ? `${j.user.name} is in the house` : `Turned down ${j.user.name}`);
+      toast(approve ? `${j.user.name} is in the house now` : `Turned down ${j.user.name}`);
       await refresh();
       if (approve) bump();
     } catch (e) {
@@ -56,8 +56,8 @@ function JoinRequests({ requests }) {
               <span className="row-meta">{j.user.email}</span>
             </span>
             <span className="row-end member-actions">
-              <button className="btn btn-sm btn-primary" disabled={busy === j.id} onClick={() => answer(j, true)} aria-label={`Approve ${j.user.name}`}>
-                <Check size={15} /> <span className="hide-xs">Approve</span>
+              <button className="btn btn-sm btn-primary" disabled={busy === j.id} onClick={() => answer(j, true)} aria-label={`Let ${j.user.name} in`}>
+                <Check size={15} /> <span className="hide-xs">Let in</span>
               </button>
               <button className="btn btn-sm btn-ghost" disabled={busy === j.id} onClick={() => answer(j, false)} aria-label={`Turn down ${j.user.name}`}>
                 <X size={15} /> <span className="hide-xs">Turn down</span>
@@ -66,7 +66,7 @@ function JoinRequests({ requests }) {
           </li>
         ))}
       </ul>
-      <p className="faint admin-note">They can't see or add anything in this house until you approve them.</p>
+      <p className="faint admin-note">They can't see or add anything in this house until you let them in. Only let in people you know.</p>
     </>
   );
 }

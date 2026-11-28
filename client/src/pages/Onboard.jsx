@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { useSession } from '../lib/session.jsx';
 import { Logo } from '../components/Layout.jsx';
@@ -8,9 +8,11 @@ import { setHouse } from '../lib/house.js';
 
 /** Join a house with its invite code, or start a new one. Used when you have no house yet, and to add another. */
 function JoinOrCreate({ onDone }) {
-  const { refresh, toast } = useSession();
+  const { refresh, toast, pendingJoins } = useSession();
+  const [params] = useSearchParams();
   const [name, setName] = useState('');
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(() => (params.get('invite') || '').toUpperCase()); // from an invite link
+  const [more, setMore] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -22,7 +24,7 @@ function JoinOrCreate({ onDone }) {
       const res = await fn();
       if (res?.pending) {
         // Joining waits for one of the house's admins to let you in.
-        toast(`Asked to join ${res.house.name}. An admin there needs to approve you.`);
+        toast(`Asked to join ${res.house.name}. Someone there needs to let you in.`);
         setCode('');
         setBusy(false);
         await refresh();
@@ -37,35 +39,45 @@ function JoinOrCreate({ onDone }) {
     }
   };
 
+  const waiting = pendingJoins?.length > 0;
   return (
     <>
       <PendingJoins />
-      <form className="sheet-box form-grid" onSubmit={run(() => api.post('/household/join', { code }))}>
-        <h2>Joining roommates who already use Hearth?</h2>
-        <label className="field">
-          <span>Invite code</span>
-          <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="7F3A9C21" style={{ textTransform: 'uppercase', letterSpacing: '0.1em' }} />
-        </label>
-        <button className="btn btn-primary" style={{ justifySelf: 'start' }} disabled={busy || !code.trim()}>
-          Ask to join
-        </button>
-        <p className="faint" style={{ margin: 0 }}>A house admin approves you before you can see or add anything.</p>
-      </form>
+      {waiting && !more ? (
+        <p className="auth-alt" style={{ justifyContent: 'flex-start' }}>
+          <button type="button" className="btn-link" onClick={() => setMore(true)}>
+            Wrong house? Join or start a different one
+          </button>
+        </p>
+      ) : (
+        <>
+          <form className="sheet-box form-grid" onSubmit={run(() => api.post('/household/join', { code }))}>
+            <h2>Got an invite code from a roommate?</h2>
+            <label className="field">
+              <span>Invite code</span>
+              <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. 7F3A9C21" autoCapitalize="characters" style={{ textTransform: 'uppercase', letterSpacing: '0.1em' }} />
+            </label>
+            <button className="btn btn-primary" style={{ justifySelf: 'start' }} disabled={busy || !code.trim()}>
+              Ask to join
+            </button>
+            <p className="faint" style={{ margin: 0 }}>Whoever runs the house lets you in. Until then you can't see or add anything.</p>
+          </form>
 
-      <div className="divider-text">
-        or
-      </div>
+          <div className="divider-text">or</div>
 
-      <form className="sheet-box form-grid" onSubmit={run(() => api.post('/household', { name }))}>
-        <h2>First one here? Start your house</h2>
-        <label className="field">
-          <span>House name</span>
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="The Emerson St place" maxLength={60} />
-        </label>
-        <button className="btn" style={{ justifySelf: 'start' }} disabled={busy}>
-          Create house
-        </button>
-      </form>
+          <form className="sheet-box form-grid" onSubmit={run(() => api.post('/household', { name }))}>
+            <h2>First one here? Start your house</h2>
+            <label className="field">
+              <span>Give it a name</span>
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. 42 Bloor St" maxLength={60} />
+            </label>
+            <button className={`btn${code.trim() ? '' : ' btn-primary'}`} style={{ justifySelf: 'start' }} disabled={busy}>
+              Start a house
+            </button>
+            <p className="faint" style={{ margin: 0 }}>You'll get an invite link to send your roommates.</p>
+          </form>
+        </>
+      )}
       <div style={{ marginTop: 16 }}>
         <ErrorNote error={error} />
       </div>
@@ -88,30 +100,28 @@ function PendingJoins() {
   };
   return (
     <div className="sheet-box form-grid" style={{ marginBottom: 16 }}>
-      <h2>Waiting for an admin</h2>
-      <ul className="rows">
-        {pendingJoins.map((j) => (
-          <li key={j.id} className="row">
-            <span className="row-main">
-              <span className="row-title">{j.house.name}</span>
-              <span className="row-meta">You asked to join. You'll get a notification once an admin answers.</span>
-            </span>
-            <span className="row-end">
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => cancel(j)}>
-                Cancel
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
+      <h2>Almost in. Waiting to be let in</h2>
+      {pendingJoins.map((j) => {
+        const who = j.admins?.length ? j.admins.join(' or ') : 'someone in the house';
+        return (
+          <div key={j.id} className="form-grid" style={{ gap: 8 }}>
+            <p style={{ margin: 0 }}>
+              You asked to join <strong>{j.house.name}</strong>. Ask {who} to open Hearth and let you in.
+            </p>
+            <p className="faint" style={{ margin: 0 }}>This page updates by itself once they do.</p>
+            <button type="button" className="btn btn-sm btn-ghost" style={{ justifySelf: 'start' }} onClick={() => cancel(j)}>
+              Cancel request
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 /** Shown when you're signed in but not in any house yet. */
 export default function Onboard() {
-  const { user } = useSession();
-  const { refresh } = useSession();
+  const { user, refresh } = useSession();
   return (
     <div style={{ maxWidth: 520, margin: '0 auto', padding: '40px 16px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 }}>
@@ -130,7 +140,7 @@ export default function Onboard() {
       </div>
       <h1>Hi {user.name}, let's set up your house</h1>
       <p className="muted" style={{ margin: '10px 0 28px' }}>
-        One person creates the house and shares the code. Everyone else asks to join with it, and an admin lets them in.
+        One person starts the house and sends everyone else an invite link. Everyone else uses the link (or its code) to join.
       </p>
 
       <JoinOrCreate />

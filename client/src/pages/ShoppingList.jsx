@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Pencil, Trash2, Plus } from 'lucide-react';
+import { Check, Pencil, Trash2, Plus, ReceiptText } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useSession } from '../lib/session.jsx';
 import { timeAgo } from '../lib/format.js';
 import { Loading } from '../components/ui.jsx';
+import { useActions } from '../components/Layout.jsx';
 
 /** The house shopping list: one list everybody in the house shares, adds to and ticks off. */
 export default function ShoppingList() {
   const { user, toast } = useSession();
+  const actions = useActions();
   const [items, setItems] = useState(null);
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('');
@@ -94,7 +96,7 @@ export default function ShoppingList() {
       <div className="page-head">
         <div>
           <h1>Shopping list</h1>
-          <p className="muted">One list for the whole house. Anyone can add things, change them or tick them off.</p>
+          <p className="muted">One list for the whole house. Add what's running out, and tick things off when you buy them.</p>
         </div>
       </div>
 
@@ -110,11 +112,11 @@ export default function ShoppingList() {
         />
         <input
           className="input grocery-qty"
-          placeholder="How much?"
+          placeholder="How many? e.g. 2 L"
           value={quantity}
           maxLength={30}
           onChange={(e) => setQuantity(e.target.value)}
-          aria-label="How much"
+          aria-label="How many (optional)"
         />
         <button className="btn btn-primary" disabled={busy || !name.trim()}>
           <Plus size={16} /> Add
@@ -132,7 +134,7 @@ export default function ShoppingList() {
             {toBuy.length === 0 ? (
               <div className="empty">
                 <h3>Nothing on the list</h3>
-                <p>Add something above and everyone in the house will see it.</p>
+                <p>Type something above, like milk or dish soap, and everyone in the house will see it.</p>
               </div>
             ) : (
               <ul className="rows grocery-list">
@@ -155,6 +157,16 @@ export default function ShoppingList() {
                   Clear bought items
                 </button>
               </div>
+              <p className="faint" style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span>Paid for these? Add the receipt as a bill so everyone pays their part.</span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => actions.addBill({ title: 'Groceries', category: 'groceries', description: bought.map((i) => (i.quantity ? `${i.name} (${i.quantity})` : i.name)).join(', ').slice(0, 1000) })}
+                >
+                  <ReceiptText size={15} /> Add as a bill
+                </button>
+              </p>
               <ul className="rows grocery-list">
                 {bought.map((i) => (
                   <Row key={i.id} item={i} meta={i.checkedBy ? `Picked up by ${who(i.checkedBy)}, ${timeAgo(i.checkedAt)}` : 'Picked up'} onToggle={() => change(i, { checked: false })} onRemove={() => remove(i)} />
@@ -216,7 +228,7 @@ function EditRow({ item, onSave, onCancel }) {
         onKeyDown={(e) => e.key === 'Escape' && onCancel()}
       >
         <input className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label="Item" autoFocus />
-        <input className="input grocery-qty" value={quantity} maxLength={30} placeholder="How much?" onChange={(e) => setQuantity(e.target.value)} aria-label="How much" />
+        <input className="input grocery-qty" value={quantity} maxLength={30} placeholder="How many? e.g. 2 L" onChange={(e) => setQuantity(e.target.value)} aria-label="How many (optional)" />
         <div className="inline-actions">
           <button className="btn btn-primary btn-sm" disabled={!name.trim()}>
             Save

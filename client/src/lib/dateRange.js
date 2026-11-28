@@ -45,3 +45,45 @@ export function emptyRangeText(from, to) {
   if (to) return `No bills or payments up to ${label(to)}.`;
   return 'No bills or payments yet.';
 }
+
+const iso = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+
+/** Ready-made ranges for the ledger, so nobody has to type dates. `todayIso` is YYYY-MM-DD. */
+export const PRESETS = [
+  ['all', 'All dates'],
+  ['month', 'This month'],
+  ['last-month', 'Last month'],
+  ['3-months', 'Last 3 months'],
+  ['year', 'This year'],
+];
+
+export function presetRange(key, todayIso) {
+  const [y, m] = todayIso.split('-').map(Number);
+  if (key === 'month') return { from: iso(y, m - 1, 1), to: todayIso };
+  if (key === 'last-month') return { from: iso(y, m - 2, 1), to: iso(y, m - 1, 0) };
+  if (key === '3-months') return { from: iso(y, m - 3, 1), to: todayIso }; // this month and the two before
+  if (key === 'year') return { from: iso(y, 0, 1), to: todayIso };
+  return { from: '', to: '' };
+}
+
+/** Which preset a range matches, or 'custom'. */
+export function whichPreset(from, to, todayIso) {
+  for (const [key] of PRESETS) {
+    const r = presetRange(key, todayIso);
+    if (r.from === (from || '') && r.to === (to || '')) return key;
+  }
+  return 'custom';
+}
+
+const longLabel = (s) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' });
+};
+
+/** "November 1, 2026 to November 28, 2026", with the month spelled out so nobody mixes up day and month. */
+export function rangeLabel(from, to) {
+  if (from && to) return from === to ? `Only ${longLabel(from)}` : `${longLabel(from)} to ${longLabel(to)}`;
+  if (from) return `From ${longLabel(from)} on`;
+  if (to) return `Up to ${longLabel(to)}`;
+  return 'Every bill and payment, from the start';
+}

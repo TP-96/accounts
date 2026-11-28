@@ -5,6 +5,13 @@ import { money, parseCents, today, CATEGORY_LABELS } from '../lib/format.js';
 import { Avatar, Modal, ErrorNote } from './ui.jsx';
 import ReceiptScanner from './ReceiptScanner.jsx';
 
+const SPLIT_HELP = {
+  equal: 'Everyone ticked pays the same.',
+  exact: 'Type how many dollars each person pays.',
+  percent: 'Give each person a percentage. They need to add up to 100.',
+  shares: 'Give someone 2 shares to pay double, e.g. a couple.',
+};
+
 const SPLITS = [
   ['equal', 'Equally'],
   ['exact', 'Amounts'],
@@ -68,15 +75,15 @@ function preview(splitType, totalCents, rows) {
   return { shares, ok: false, msg: left > 0 ? `${left}% left to assign` : `${-left}% over 100%` };
 }
 
-export default function BillForm({ bill, onClose, onSaved }) {
+export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
   const { user, household, toast, bump } = useSession();
   const members = household.members;
   const editing = !!bill;
 
   const [amount, setAmount] = useState(bill ? (bill.amountCents / 100).toFixed(2) : '');
-  const [title, setTitle] = useState(bill?.title || '');
-  const [description, setDescription] = useState(bill?.description || '');
-  const [category, setCategory] = useState(bill?.category || 'utilities');
+  const [title, setTitle] = useState(bill?.title || initial.title || '');
+  const [description, setDescription] = useState(bill?.description || initial.description || '');
+  const [category, setCategory] = useState(bill?.category || initial.category || 'other');
   const [date, setDate] = useState(bill?.date || today());
   const [paidBy, setPaidBy] = useState(bill?.paidBy || user.id);
   const [splitType, setSplitType] = useState(bill?.splitType || 'equal');
@@ -214,8 +221,8 @@ export default function BillForm({ bill, onClose, onSaved }) {
         </label>
         <div className="row-2">
           <label className={`field ${fc('title')}`}>
-            <span>Name {fillNote('title')}</span>
-            <input className="input" placeholder="Hydro — October" value={title} onChange={edit('title', setTitle)} maxLength={120} />
+            <span>What was it for? {fillNote('title')}</span>
+            <input className="input" placeholder="e.g. Hydro, November" value={title} onChange={edit('title', setTitle)} maxLength={120} />
           </label>
           <label className={`field ${fc('category')}`}>
             <span>Category {fillNote('category')}</span>
@@ -229,12 +236,12 @@ export default function BillForm({ bill, onClose, onSaved }) {
           </label>
         </div>
         <label className={`field ${fc('description')}`}>
-          <span>Description (optional) {fillNote('description')}</span>
+          <span>Notes (optional) {fillNote('description')}</span>
           <textarea className="textarea" placeholder="Billing period, account number, anything roommates should know" value={description} onChange={edit('description', setDescription)} maxLength={1000} rows={filled.description ? 5 : undefined} />
         </label>
         <div className="row-2">
           <label className="field">
-            <span>Paid by</span>
+            <span>Who paid?</span>
             <select className="select" value={paidBy} onChange={(e) => setPaidBy(Number(e.target.value))}>
               {members.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -250,7 +257,7 @@ export default function BillForm({ bill, onClose, onSaved }) {
         </div>
 
         <div className="field">
-          <span id="split-label">Who's on this bill</span>
+          <span id="split-label">How to split it</span>
           <div className="segmented" role="group" aria-labelledby="split-label" style={{ alignSelf: 'flex-start', marginBottom: 6 }}>
             {SPLITS.map(([k, label]) => (
               <button key={k} type="button" aria-pressed={splitType === k} onClick={() => switchSplit(k)}>
@@ -258,6 +265,7 @@ export default function BillForm({ bill, onClose, onSaved }) {
               </button>
             ))}
           </div>
+          <p className="faint" style={{ margin: '0 0 6px' }}>{SPLIT_HELP[splitType]} Untick anyone who isn't sharing this bill.</p>
           <div className="people-pick">
             {members.map((m) => {
               const r = rows.find((x) => x.userId === m.id);

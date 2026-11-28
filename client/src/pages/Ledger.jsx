@@ -1,9 +1,10 @@
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Download, X } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useSession, useData } from '../lib/session.jsx';
 import { downloadExport } from '../lib/api.js';
 import { money, shortDate, today } from '../lib/format.js';
-import { readRange, ledgerPath, dayBefore, emptyRangeText } from '../lib/dateRange.js';
+import { readRange, ledgerPath, dayBefore, emptyRangeText, PRESETS, presetRange, whichPreset, rangeLabel } from '../lib/dateRange.js';
 import MoneyTabs from '../components/MoneyTabs.jsx';
 import { Avatar, Loading } from '../components/ui.jsx';
 
@@ -17,6 +18,13 @@ export default function Ledger() {
 
   const { from, to } = readRange(params);
   const filtered = !!(from || to);
+  const preset = whichPreset(from, to, today());
+  const [picking, setPicking] = useState(preset === 'custom');
+  const choose = (key) => {
+    if (key === 'custom') return setPicking(true);
+    setPicking(false);
+    set(presetRange(key, today()));
+  };
 
   const { data } = useData(ledgerPath({ as, withId, from, to }));
   // Balances for the pair tabs, computed from the viewer's full ledger.
@@ -36,7 +44,7 @@ export default function Ledger() {
   const opening = data?.openingCents || 0;
   const final = data?.closingCents ?? rows.at(-1)?.runningCents ?? 0;
   const counterpart = withId ? memberById(withId) : null;
-  const runningLabel = counterpart ? `${counterpart.name} owes ${you ? 'you' : viewer.name}` : 'Running net';
+  const runningLabel = 'Balance after';
 
   return (
     <>
@@ -44,7 +52,7 @@ export default function Ledger() {
       <div className="page-head">
         <div>
           <h1>Ledger</h1>
-          <p className="muted">Every bill and payment, as it affects one person's balance.</p>
+          <p className="muted">Every bill and payment, and how each one changed what you owe or are owed.</p>
         </div>
         <button className="btn" onClick={() => downloadExport().catch((e) => toast(e.message))}>
           <Download size={18} /> Export to Excel
@@ -54,7 +62,7 @@ export default function Ledger() {
       <section>
         <div className="toolbar" style={{ alignItems: 'center' }}>
           <label htmlFor="viewas" className="muted" style={{ fontWeight: 600 }}>
-            Viewing as
+            Whose balance
           </label>
           <select id="viewas" className="select" style={{ width: 'auto' }} value={as} onChange={(e) => set({ as: e.target.value, with: '' })}>
             {household.members.map((m) => (
@@ -66,27 +74,32 @@ export default function Ledger() {
         </div>
 
         <fieldset className="date-range">
-          <legend className="sr-only">Date range</legend>
+          <legend className="sr-only">Dates to show</legend>
           <label className="field">
-            <span>From</span>
-            <input type="date" className="input" value={from} max={to || undefined} onChange={(e) => set({ from: e.target.value })} />
+            <span>Show</span>
+            <select className="select" value={picking ? 'custom' : preset} onChange={(e) => choose(e.target.value)}>
+              {PRESETS.map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+              <option value="custom">Pick dates…</option>
+            </select>
           </label>
-          <label className="field">
-            <span>To</span>
-            <input type="date" className="input" value={to} min={from || undefined} onChange={(e) => set({ to: e.target.value })} />
-          </label>
-          <div className="date-range-actions">
-            {filtered ? (
-              <button type="button" className="btn btn-ghost" onClick={() => set({ from: '', to: '' })}>
-                <X size={16} /> All dates
-              </button>
-            ) : (
-              <button type="button" className="btn btn-ghost" onClick={() => set({ from: `${today().slice(0, 8)}01`, to: today() })}>
-                This month
-              </button>
-            )}
-          </div>
+          {picking && (
+            <>
+              <label className="field">
+                <span>From</span>
+                <input type="date" className="input" value={from} max={to || undefined} onChange={(e) => set({ from: e.target.value })} />
+              </label>
+              <label className="field">
+                <span>To</span>
+                <input type="date" className="input" value={to} min={from || undefined} onChange={(e) => set({ to: e.target.value })} />
+              </label>
+            </>
+          )}
         </fieldset>
+        <p className="faint" style={{ margin: '-4px 0 14px' }}>{rangeLabel(from, to)}</p>
 
         <div className="pair-tabs" role="group" aria-label="Filter by roommate">
           <button className="pair-tab" aria-pressed={!withId} onClick={() => set({ with: '' })}>
@@ -98,12 +111,15 @@ export default function Ledger() {
               <button key={m.id} className="pair-tab" aria-pressed={withId === m.id} onClick={() => set({ with: m.id })}>
                 <Avatar user={m} size="sm" />
                 {m.name}
-                <span className={`sub ${t > 0 ? 'owed' : t < 0 ? 'owe' : 'faint'}`}>{t === 0 ? 'square' : money(t, { signed: true })}</span>
+                <span className={`sub ${t > 0 ? 'owed' : t < 0 ? 'owe' : 'faint'}`}>{t === 0 ? 'even' : t > 0 ? `owes ${you ? 'you' : viewer.name} ${money(t)}` : `${you ? 'you owe' : `${viewer.name} owes`} ${money(t)}`}</span>
               </button>
             );
           })}
         </div>
 
+        <p className="faint" style={{ margin: '0 0 10px' }}>
+          <span className="owed">Green +</span> means money coming to {you ? 'you' : viewer.name}. <span className="owe">Red −</span> means {you ? 'you owe' : `${viewer.name} owes`} it.
+        </p>
         {!data ? (
           <Loading />
         ) : rows.length === 0 ? (
@@ -123,7 +139,7 @@ export default function Ledger() {
                   <th>Date</th>
                   <th>Item</th>
                   {!withId && <th className="col-with">With</th>}
-                  <th className="r">Effect</th>
+                  <th className="r">Change</th>
                   <th className="r col-run">{runningLabel}</th>
                 </tr>
               </thead>
@@ -151,7 +167,7 @@ export default function Ledger() {
                     </td>
                     <td>
                       <span className="kind">{r.kind === 'bill' ? 'Bill' : 'Payment'}</span>
-                      {r.kind === 'bill' ? <Link to={`/bills/${r.refId}`}>{r.title}</Link> : <span>{r.title}</span>}
+                      {r.kind === 'bill' ? <Link to={`/bills/${r.refId}`}>{r.title}</Link> : r.title !== 'Payment' && <span>{r.title}</span>}
                       <div className="faint">{you ? r.detail : r.detail.replace(/\byou\b/gi, viewer.name).replace(/\bYour\b/, `${viewer.name}'s`)}</div>
                     </td>
                     {!withId && <td className="col-with">{r.counterpart.name}</td>}
@@ -189,9 +205,6 @@ export default function Ledger() {
             </table>
           </div>
         )}
-        <p className="faint" style={{ marginTop: 16 }}>
-          Positive means money is coming to {you ? 'you' : viewer.name}; negative means {you ? 'you owe' : `${viewer.name} owes`} it.
-        </p>
       </section>
     </>
   );

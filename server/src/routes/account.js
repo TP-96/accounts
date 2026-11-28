@@ -202,13 +202,22 @@ async function pendingRequests(householdId) {
 
 /** Houses this person has asked to join and is still waiting on. */
 async function myPendingJoins(userId) {
-  return (
+  const rows = (
     await q.all(
       `SELECT j.id, j.created_at, h.id AS house_id, h.name, h.color FROM join_requests j JOIN households h ON h.id = j.household_id
         WHERE j.user_id = ? AND j.status = 'pending' ORDER BY j.id`,
       userId
     )
   ).map((j) => ({ id: j.id, requestedAt: j.created_at, house: { id: j.house_id, name: j.name, color: j.color || COLORS[0] } }));
+  // Name who can let them in, so the waiting screen can say who to nudge.
+  for (const j of rows) {
+    const admins = await q.all(
+      "SELECT u.name FROM household_members m JOIN users u ON u.id = m.user_id WHERE m.household_id = ? AND m.left_at IS NULL AND m.role = 'admin' ORDER BY u.id",
+      j.house.id
+    );
+    j.admins = admins.map((a) => a.name);
+  }
+  return rows;
 }
 
 const activeAdmins = async (householdId) =>
@@ -240,8 +249,8 @@ export async function joinHousehold(user, code) {
     await notify(await activeAdmins(h.id), {
       type: 'member',
       title: `${user.name} wants to join ${h.name}`,
-      body: 'They used the invite code. Approve them in Settings → House before they can see or add anything.',
-      link: '/settings?s=house',
+      body: "They used your invite code. Open Hearth to let them in, or turn them down. They can't see anything until you do.",
+      link: '/',
       householdId: h.id,
     });
   }
@@ -277,7 +286,7 @@ r.post('/household', requireUser, async (req, res) => {
 
 r.post('/household/join', requireUser, async (req, res) => {
   const h = await joinHousehold(req.user, String(req.body.code || ''));
-  if (!h) return res.status(404).json({ error: 'No household found with that code' });
+  if (!h) return res.status(404).json({ error: "That invite code doesn't match any house. Check it with whoever sent it." });
   if (h.already) return res.status(409).json({ error: `You're already in ${h.name}` });
   if (h.pending) return res.status(202).json({ pending: true, house: { id: h.id, name: h.name }, pendingJoins: await myPendingJoins(req.user.id) });
   res.json({ household: await householdPayload(h.id, req.user.id) });

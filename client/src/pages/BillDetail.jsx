@@ -95,7 +95,7 @@ export default function BillDetail() {
           </p>
           {b.description && <p className="desc" style={{ marginBottom: 24 }}>{b.description}</p>}
 
-          <div className="month-label">Who owes what</div>
+          <div className="month-label">Who still owes what</div>
           <ul className="rows">
             {b.shares.map((s) => {
               const isPayer = s.userId === b.paidBy;
@@ -142,8 +142,8 @@ export default function BillDetail() {
             {b.updatedAt && `, edited ${timeAgo(b.updatedAt)}`}.
           </p>
           <p className="faint" style={{ marginTop: 10 }}>
-            "I paid" records that you paid {payer?.name || 'them'} back for your share, and everyone's balance updates. Paid a different amount, or
-            in one go for several bills? Use Record a payment on the Settle up page instead.
+            Tap "I paid" once you've sent {payer?.name || 'them'} your share. Paid them back some other way, like "Pay back" on the home page? That counts here too,
+            oldest bills first.
           </p>
         </aside>
       </div>
