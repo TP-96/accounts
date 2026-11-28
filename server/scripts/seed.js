@@ -19,6 +19,8 @@ const M = (await maya('POST', '/auth/register', { name: 'Maya', email: 'maya@dem
 const { household } = await maya('POST', '/household', { name: 'Emerson St house' });
 const J = (await jon('POST', '/auth/register', { name: 'Jon', email: 'jon@demo.test', password: 'demo1234', inviteCode: household.inviteCode })).user;
 const S = (await sam('POST', '/auth/register', { name: 'Sam', email: 'sam@demo.test', password: 'demo1234', inviteCode: household.inviteCode })).user;
+// Joining waits for an admin's OK, so Maya (who made the house) lets them both in.
+for (const j of (await maya('GET', '/me')).household.joinRequests) await maya('POST', `/household/requests/${j.id}/approve`);
 const all = [{ userId: M.id }, { userId: J.id }, { userId: S.id }];
 
 await maya('POST', '/bills', { title: 'Rent — October', category: 'rent', amount: 2850, paidBy: M.id, splitType: 'percent', participants: [{ userId: M.id, percent: 40 }, { userId: J.id, percent: 30 }, { userId: S.id, percent: 30 }], date: '2026-10-01', description: 'Maya has the big room, so 40/30/30.' });

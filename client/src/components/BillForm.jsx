@@ -19,6 +19,23 @@ const SPLITS = [
   ['shares', 'Shares'],
 ];
 
+/** Split cents in proportion to weights; leftover cents go to the biggest fractions (as on the server). */
+function largestRemainder(totalCents, rows, weights) {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const raw = rows.map((r, i) => {
+    const exact = (totalCents * weights[i]) / sum;
+    return { id: r.userId, c: Math.floor(exact), f: exact - Math.floor(exact), i };
+  });
+  let rem = totalCents - raw.reduce((a, x) => a + x.c, 0);
+  [...raw].sort((a, b) => b.f - a.f || a.i - b.i).forEach((x) => {
+    if (rem > 0) {
+      x.c += 1;
+      rem -= 1;
+    }
+  });
+  return Object.fromEntries(raw.map((x) => [x.id, x.c]));
+}
+
 /** Mirror of the server's split maths so people see exactly what each person will owe. */
 function preview(splitType, totalCents, rows) {
   const on = rows.filter((r) => r.on);
@@ -49,36 +66,25 @@ function preview(splitType, totalCents, rows) {
     const units = on.map((r) => Math.max(0, Number(r.value) || 0));
     const sum = units.reduce((a, b) => a + b, 0);
     if (sum <= 0) return { shares: {}, ok: false, msg: 'Give at least one person a share' };
-    const raw = on.map((r, i) => {
-      const exact = (totalCents * units[i]) / sum;
-      return { id: r.userId, c: Math.floor(exact), f: exact - Math.floor(exact), i };
-    });
-    let rem = totalCents - raw.reduce((a, x) => a + x.c, 0);
-    [...raw].sort((a, b) => b.f - a.f || a.i - b.i).forEach((x) => {
-      if (rem > 0) {
-        x.c += 1;
-        rem -= 1;
-      }
-    });
-    const shares = Object.fromEntries(raw.map((x) => [x.id, x.c]));
+    const shares = largestRemainder(totalCents, on, units);
     return { shares, ok: true, msg: `${sum} ${sum === 1 ? 'share' : 'shares'} in total, ${money(Math.round(totalCents / sum))} per share` };
   }
-  let pctSum = 0;
-  const shares = {};
-  for (const r of on) {
-    const p = Number(r.value) || 0;
-    pctSum += p;
-    shares[r.userId] = Math.round((totalCents * p) / 100);
-  }
+  const pcts = on.map((r) => Math.max(0, Number(r.value) || 0));
+  const pctSum = pcts.reduce((a, b) => a + b, 0);
   const left = Math.round((100 - pctSum) * 100) / 100;
+  // Same largest-remainder rounding as the server, so the preview matches to the cent.
+  const shares = pctSum > 0 ? largestRemainder(totalCents, on, pcts) : {};
   if (Math.abs(left) < 0.001) return { shares, ok: true, msg: 'Adds up to 100%' };
   return { shares, ok: false, msg: left > 0 ? `${left}% left to assign` : `${-left}% over 100%` };
 }
 
 export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
   const { user, household, toast, bump } = useSession();
-  const members = household.members;
   const editing = !!bill;
+  // Someone on an old bill may have moved out since: keep them on it, so fixing a typo doesn't drop their share.
+  const formerOnBill = editing ? (household.formerMembers || []).filter((f) => f.id === bill.paidBy || bill.shares.some((s) => s.userId === f.id)) : [];
+  const members = [...household.members, ...formerOnBill.map((f) => ({ ...f, former: true }))];
+  const label = (m) => (m.id === user.id ? 'You' : m.former ? `${m.name} (moved out)` : m.name);
 
   const [amount, setAmount] = useState(bill ? (bill.amountCents / 100).toFixed(2) : '');
   const [title, setTitle] = useState(bill?.title || initial.title || '');
@@ -245,7 +251,7 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
             <select className="select" value={paidBy} onChange={(e) => setPaidBy(Number(e.target.value))}>
               {members.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.id === user.id ? `${m.name} (you)` : m.name}
+                  {m.id === user.id ? `${m.name} (you)` : label(m)}
                 </option>
               ))}
             </select>
@@ -275,7 +281,7 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
                   <label className="check">
                     <input type="checkbox" checked={r.on} onChange={(e) => setRow(m.id, { on: e.target.checked })} />
                     <Avatar user={m} size="sm" />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.id === user.id ? 'You' : m.name}</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label(m)}</span>
                   </label>
                   {r.on && splitType === 'exact' && (
                     <div className="input-money share-input">

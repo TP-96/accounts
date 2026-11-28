@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { requireHousehold } from '../auth.js';
-import { normalizeBill, createBill, updateBill, getBill, serializeBill, CATEGORIES } from '../bills.js';
+import { normalizeBill, createBill, updateBill, getBill, serializeBill, CATEGORIES, formerOnBill } from '../bills.js';
 import { toCents, fmt, ValidationError, isIsoDate } from '../money.js';
 import { notify, logActivity } from '../notify.js';
 import { balancesFor, householdNets, simplifyDebts, ledgerFor, ledgerRange } from '../balances.js';
@@ -80,7 +80,24 @@ r.put('/bills/:id', async (req, res) => {
   const bill = await getBill(hid(req), id);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   if (await notCreator(req, res, bill.createdBy, 'edit')) return;
-  await updateBill(hid(req), req.user.id, id, await normalizeBill(hid(req), req.body));
+  // Someone on this bill has moved out. They left settled up, so the money on it can't change any more,
+  // but fixing the name, note, category or date is still fine.
+  const gone = await formerOnBill(hid(req), bill);
+  const next = await normalizeBill(hid(req), req.body, { alsoAllow: gone });
+  if (gone.length) {
+    const key = (shares) => shares.filter((s) => s.shareCents > 0).map((s) => `${s.userId}:${s.shareCents}`).sort().join(',');
+    const samePeople = (a, b) => a.map((s) => s.userId).sort().join(',') === b.map((s) => s.userId).sort().join(',');
+    const unchanged = next.amountCents === bill.amountCents && next.paidBy === bill.paidBy;
+    if (unchanged && (key(next.shares) === key(bill.shares) || (next.splitType === 'equal' && bill.splitType === 'equal' && samePeople(next.shares, bill.shares)))) {
+      // Same bill, same people: keep the shares exactly as they were (an equal split can shift a cent with the order).
+      next.splitType = bill.splitType;
+      next.shares = bill.shares.map((s) => ({ userId: s.userId, shareCents: s.shareCents, percent: s.percent, units: s.units }));
+    } else {
+      const names = (await q.all('SELECT name FROM users WHERE id = ANY(?::int[]) ORDER BY id', gone)).map((u) => u.name).join(' and ');
+      throw new ValidationError(`${names} moved out after settling up, so the amount and who owes what on this bill can't change. You can still change its name, note, category or date.`);
+    }
+  }
+  await updateBill(hid(req), req.user.id, id, next);
   res.json({ bill: await getBill(hid(req), id) });
 });
 
@@ -88,6 +105,11 @@ r.delete('/bills/:id', async (req, res) => {
   const bill = await getBill(hid(req), Number(req.params.id));
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   if (await notCreator(req, res, bill.createdBy, 'delete')) return;
+  const gone = await formerOnBill(hid(req), bill);
+  if (gone.length) {
+    const names = (await q.all('SELECT name FROM users WHERE id = ANY(?::int[]) ORDER BY id', gone)).map((u) => u.name).join(' and ');
+    throw new ValidationError(`${names} moved out after settling up, so this bill can't be deleted: it would change what they owed. If it was wrong, record a payment to even things out instead.`);
+  }
   await tx(async (t) => {
     await t.run('UPDATE bills SET deleted_at = now_iso() WHERE id = ?', bill.id);
     // Payments made specifically for this bill stay as plain payments, so money already sent isn't lost.
@@ -121,7 +143,7 @@ r.post('/bills/:id/pay-share', async (req, res) => {
     note: `Share of ${bill.title}`,
     method: req.body.method,
     billId: bill.id,
-    date: todayIso(),
+    date: req.body.date || todayIso(), // the app sends the phone's own date, so evening payments aren't dated tomorrow
   });
   res.status(201).json({ payment, bill: await getBill(hid(req), bill.id) });
 });
@@ -210,6 +232,10 @@ r.delete('/payments/:id', async (req, res) => {
   const involved = [p.created_by, p.from_user, p.to_user].includes(req.user.id);
   if (!involved && !(await isAdmin(hid(req), req.user.id))) {
     return res.status(403).json({ error: 'Only the two people in this payment, whoever recorded it, or a house admin can remove it.' });
+  }
+  if (!(await isMember(hid(req), p.from_user)) || !(await isMember(hid(req), p.to_user))) {
+    const gone = (await isMember(hid(req), p.from_user)) ? p.to_user : p.from_user;
+    throw new ValidationError(`${await nameOf(gone)} moved out after settling up, so this payment can't be removed: it would change what they owed.`);
   }
   await q.run('UPDATE payments SET deleted_at = now_iso() WHERE id = ?', p.id);
   const from = await nameOf(p.from_user);

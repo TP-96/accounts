@@ -62,8 +62,9 @@ export function splitPercent(totalCents, entries) {
   const total = pcts.reduce((a, b) => a + b, 0);
   if (Math.abs(total - 100) > 0.001) throw new ValidationError(`Percentages add up to ${round2(total)}%, not 100%`);
 
+  // Scale by the actual total (not 100), so 33.333 + 33.333 + 33.334 or a tiny rounding slip still splits the whole bill.
   const raw = entries.map((e, i) => {
-    const exact = (totalCents * pcts[i]) / 100;
+    const exact = (totalCents * pcts[i]) / total;
     return { userId: e.userId, percent: pcts[i], floor: Math.floor(exact), frac: exact - Math.floor(exact), i };
   });
   let remainder = totalCents - raw.reduce((a, r) => a + r.floor, 0);

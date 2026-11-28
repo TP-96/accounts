@@ -114,6 +114,18 @@ r.post('/household/members/:id/remove', requireHousehold, async (req, res) => {
   }
   await q.run("UPDATE household_members SET left_at = now_iso(), role = 'member' WHERE user_id = ? AND household_id = ?", target.id, hid);
   const promoted = await ensureAdmin(hid);
+  // Nobody lives there any more, so nobody can answer requests to join: close them and say how to get in.
+  if (!(await q.get('SELECT 1 AS ok FROM household_members WHERE household_id = ? AND left_at IS NULL', hid))) {
+    const house = await q.get('SELECT name FROM households WHERE id = ?', hid);
+    const waiting = await q.all("UPDATE join_requests SET status = 'cancelled', decided_at = now_iso() WHERE household_id = ? AND status = 'pending' RETURNING user_id", hid);
+    if (waiting.length)
+      await notify(waiting.map((w) => w.user_id), {
+        type: 'member',
+        title: `Everyone has moved out of ${house.name}`,
+        body: 'There is nobody left to approve your request. Use the invite code again and you will go straight in.',
+        link: null,
+      });
+  }
   if (promoted) {
     const who = await q.get('SELECT name FROM users WHERE id = ?', promoted);
     await logActivity(hid, promoted, 'member.admin', `${who.name} is now the house admin`);
@@ -266,6 +278,8 @@ async function addMember(user, h, approverId = null) {
     user.id, h.id
   );
   await q.run('UPDATE users SET household_id = ? WHERE id = ?', h.id, user.id);
+  // They're in, so any request of theirs still waiting for this house is done with.
+  await q.run("UPDATE join_requests SET status = 'approved', decided_at = now_iso() WHERE user_id = ? AND household_id = ? AND status = 'pending'", user.id, h.id);
   await ensureAdmin(h.id); // e.g. rejoining a house everyone else has left
   await logActivity(h.id, user.id, 'member.joined', `${user.name} joined the house`);
   await notify(others, { type: 'member', title: `${user.name} joined ${h.name}`, body: 'You can now split bills with them.', link: '/', householdId: h.id });

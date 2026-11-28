@@ -3,7 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Pencil, Trash2, Check, Repeat } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useSession, useData } from '../lib/session.jsx';
-import { money, shortDate, CATEGORY_LABELS, timeAgo } from '../lib/format.js';
+import { money, shortDate, CATEGORY_LABELS, timeAgo, today } from '../lib/format.js';
 import { useActions } from '../components/Layout.jsx';
 import { Avatar, Loading, Modal } from '../components/ui.jsx';
 
@@ -36,7 +36,7 @@ export default function BillDetail() {
   const payShare = async (userId) => {
     setBusy(userId);
     try {
-      await api.post(`/bills/${b.id}/pay-share`, { method: 'etransfer' });
+      await api.post(`/bills/${b.id}/pay-share`, { method: 'etransfer', date: today() });
       toast('Your share is marked as paid');
       bump();
     } catch (e) {
@@ -46,7 +46,12 @@ export default function BillDetail() {
   };
 
   const remove = async () => {
-    await api.del(`/bills/${b.id}`);
+    try {
+      await api.del(`/bills/${b.id}`);
+    } catch (e) {
+      setConfirmDelete(false);
+      return toast(e.message);
+    }
     toast(`Deleted "${b.title}"`);
     bump();
     nav('/bills');
@@ -142,8 +147,9 @@ export default function BillDetail() {
             {b.updatedAt && `, edited ${timeAgo(b.updatedAt)}`}.
           </p>
           <p className="faint" style={{ marginTop: 10 }}>
-            Tap "I paid" once you've sent {payer?.name || 'them'} your share. Paid them back some other way, like "Pay back" on the home page? That counts here too,
-            oldest bills first.
+            {b.paidBy === user.id
+              ? 'When roommates pay you back, their share shows as paid back here, however they paid you: "I paid" on this bill, "Pay back" on the home page, or a recorded payment.'
+              : `Tap "I paid" once you've sent ${payer?.name || 'them'} your share. Paid them back some other way, like "Pay back" on the home page? That counts here too, oldest bills first.`}
           </p>
         </aside>
       </div>
@@ -194,8 +200,12 @@ function Comments({ billId }) {
   }
 
   async function remove(c) {
-    await api.del(`/comments/${c.id}`);
-    toast('Comment deleted');
+    try {
+      await api.del(`/comments/${c.id}`);
+      toast('Comment deleted');
+    } catch (e) {
+      toast(e.message);
+    }
     bump();
   }
 

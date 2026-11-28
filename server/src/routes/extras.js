@@ -309,7 +309,12 @@ r.get('/bills-deleted', requireHousehold, async (req, res) => {
 });
 
 r.post('/bills/:id/restore', requireHousehold, async (req, res) => {
-  const bill = await q.get('SELECT * FROM bills WHERE id = ? AND household_id = ? AND deleted_at IS NOT NULL', Number(req.params.id) || 0, hid(req));
+  // Same 90-day window as the recently deleted list.
+  const bill = await q.get(
+    `SELECT * FROM bills WHERE id = ? AND household_id = ? AND deleted_at IS NOT NULL
+        AND deleted_at >= to_char((now() - interval '90 days') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+    Number(req.params.id) || 0, hid(req)
+  );
   if (!bill) return res.status(404).json({ error: 'That bill is not in the recently deleted list' });
   if (await notCreator(req, res, bill.created_by, 'restore')) return;
   // Everyone on it must still live here, or the balances would point at someone who left.
