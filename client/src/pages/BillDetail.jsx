@@ -6,7 +6,6 @@ import { useSession, useData } from '../lib/session.jsx';
 import { money, shortDate, CATEGORY_LABELS, timeAgo, today } from '../lib/format.js';
 import { useActions } from '../components/Layout.jsx';
 import { Avatar, Loading, Modal } from '../components/ui.jsx';
-import { celebrateIfSquare } from '../lib/confetti.js';
 
 const SPLIT_LABEL = { equal: 'Split equally', exact: 'Split by amount', percent: 'Split by percent', shares: 'Split by shares' };
 
@@ -38,8 +37,7 @@ export default function BillDetail() {
     setBusy(userId);
     try {
       await api.post(`/bills/${b.id}/pay-share`, { method: 'etransfer', date: today() });
-      const square = await celebrateIfSquare(b.paidBy);
-      toast(square ? `Your share is paid, and you're all square with ${payer?.name || 'them'}!` : 'Your share is marked as paid');
+      toast('Your share is marked as paid');
       bump();
     } catch (e) {
       toast(e.message);

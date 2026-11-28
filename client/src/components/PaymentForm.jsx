@@ -3,7 +3,6 @@ import { api } from '../lib/api.js';
 import { useSession, useData } from '../lib/session.jsx';
 import { money, parseCents, today, METHOD_LABELS } from '../lib/format.js';
 import { Modal, ErrorNote } from './ui.jsx';
-import { celebrateIfSquare } from '../lib/confetti.js';
 
 export default function PaymentForm({ initial = {}, onClose }) {
   const { user, household, toast, bump } = useSession();
@@ -54,8 +53,7 @@ export default function PaymentForm({ initial = {}, onClose }) {
     setSaving(true);
     try {
       await api.post('/payments', { toUser, amountCents: cents, method, date, note });
-      const square = await celebrateIfSquare(toUser);
-      toast(square ? `All square with ${name(toUser)}!` : `Recorded: you paid ${name(toUser)} ${money(cents)}`);
+      toast(`Recorded: you paid ${name(toUser)} ${money(cents)}`);
       bump();
       onClose();
     } catch (err) {
