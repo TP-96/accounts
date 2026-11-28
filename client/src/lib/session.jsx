@@ -158,7 +158,7 @@ export function useTheme() {
 }
 
 export const PALETTES = [
-  ['ledger', 'Ledger green', ['#edf2ea', '#1f3d2e', '#2b8a55']],
+  ['ledger', 'Plain (default)', ['#f6f6f4', '#24493a', '#2b8a55']],
   ['harbour', 'Harbour blue', ['#ecf1f6', '#1d3a57', '#2f6fb0']],
   ['plum', 'Plum', ['#f2edf4', '#4a2a5c', '#7d4a9a']],
   ['ember', 'Ember', ['#f5ede4', '#7a3418', '#b4532a']],
