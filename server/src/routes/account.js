@@ -35,6 +35,7 @@ r.post('/auth/register', async (req, res) => {
   if (!emailRe.test(email)) return res.status(400).json({ error: 'Enter a valid email' });
   if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
   if (await q.get('SELECT id FROM users WHERE email = ?', email)) return res.status(409).json({ error: 'An account with that email already exists' });
+  if (req.body.inviteCode && !(await houseForCode(req.body.inviteCode))) return res.status(400).json({ error: inviteMiss });
 
   const hash = await bcrypt.hash(password, 10);
   const { n } = await q.get('SELECT COUNT(*)::int AS n FROM users');
@@ -242,8 +243,11 @@ const activeAdmins = async (householdId) =>
  *  - neither: they joined straight away, which only happens when nobody lives there any more
  *    (no admin is left to approve, e.g. rejoining a house everyone else has moved out of)
  */
+export const houseForCode = (code) => q.get('SELECT * FROM households WHERE invite_code = ?', String(code).trim().toUpperCase());
+export const inviteMiss = "That invite code doesn't match any house. Check it with whoever sent it, or leave it blank and join later.";
+
 export async function joinHousehold(user, code) {
-  const h = await q.get('SELECT * FROM households WHERE invite_code = ?', String(code).trim().toUpperCase());
+  const h = await houseForCode(code);
   if (!h) return null;
   const already = await q.get('SELECT 1 AS ok FROM household_members WHERE user_id = ? AND household_id = ? AND left_at IS NULL', user.id, h.id);
   if (already) return { ...h, already: true };

@@ -17,6 +17,10 @@ export async function normalizeBill(householdId, input, { alsoAllow = [] } = {})
   if (amountCents > 100_000_000) throw new ValidationError('Amount is unrealistically large');
   const date = input.date || new Date().toISOString().slice(0, 10);
   if (!isIsoDate(date)) throw new ValidationError('Invalid date');
+  // A typo like 2062 or 1926 would otherwise stretch the stats charts across decades.
+  const year = Number(date.slice(0, 4));
+  const thisYear = new Date().getUTCFullYear();
+  if (year < 2000 || year > thisYear + 5) throw new ValidationError(`Check the date: ${date.slice(0, 4)} looks like a typo`);
 
   // alsoAllow: people who moved out but are already on a bill being edited (see PUT /bills/:id).
   const memberIds = new Set([...(await q.all('SELECT id FROM active_members WHERE household_id = ?', householdId)).map((u) => u.id), ...alsoAllow]);

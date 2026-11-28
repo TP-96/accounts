@@ -32,7 +32,11 @@ async function request(method, url, body) {
   } catch {
     /* empty body */
   }
-  if (!res.ok) throw new ApiError(data?.error || `Request failed (${res.status})`, res.status);
+  if (!res.ok) {
+    // This device was still looking at a house you've left: forget it so the next load picks one you're in.
+    if (data?.code === 'house-gone') setHouse(null);
+    throw new ApiError(data?.error || `Request failed (${res.status})`, res.status);
+  }
 
   // Native apps keep the session token themselves (web uses an httpOnly cookie).
   if (data?.token) await setToken(data.token);

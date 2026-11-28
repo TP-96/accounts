@@ -180,6 +180,7 @@ async function recordPayment(req, p) {
   if (p.amountCents > 100_000_000) throw new ValidationError('Amount is unrealistically large');
   const method = METHODS.includes(p.method) ? p.method : 'other';
   if (p.date && !isIsoDate(p.date)) throw new ValidationError('Invalid date');
+  if (p.date && (Number(p.date.slice(0, 4)) < 2000 || Number(p.date.slice(0, 4)) > new Date().getUTCFullYear() + 5)) throw new ValidationError(`Check the date: ${p.date.slice(0, 4)} looks like a typo`);
   const date = p.date || todayIso();
   const row = await q.get(
     `INSERT INTO payments (household_id, from_user, to_user, amount_cents, note, method, bill_id, date, created_by)

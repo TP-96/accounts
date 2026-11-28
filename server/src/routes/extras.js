@@ -13,13 +13,21 @@ const hid = (req) => req.user.household_id;
 
 const ymOf = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 
-/** Every month from `startYm` to this month, inclusive (capped at 60). */
-function monthsFrom(startYm) {
+/** "This month" as the person's phone sees it (?now=YYYY-MM), so it doesn't flip early on UTC's clock. */
+const nowYm = (req) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.now)) ? String(req.query.now) : ymOf(new Date()));
+
+/** The last month to show: this month, or later if someone has already added next month's bills (e.g. rent). */
+async function lastYm(h, now) {
+  const last = await q.get('SELECT MAX(date) AS d FROM bills WHERE household_id = ? AND deleted_at IS NULL', h);
+  const ym = last?.d ? last.d.slice(0, 7) : now;
+  return ym > now ? ym : now;
+}
+
+/** Every month from `startYm` to `end`, inclusive (the most recent 60 at most). */
+function monthsFrom(startYm, end) {
   const out = [];
-  const now = new Date();
-  const end = ymOf(now);
   let [y, m] = startYm.split('-').map(Number);
-  while (out.length < 60) {
+  while (out.length < 1200) {
     const ym = `${y}-${String(m).padStart(2, '0')}`;
     out.push(ym);
     if (ym >= end) break;
@@ -38,20 +46,20 @@ r.get('/stats', requireHousehold, async (req, res) => {
   const range = ['3', '6', '12', 'all'].includes(String(req.query.range)) ? String(req.query.range) : '6';
 
   // Never start before the house's first bill: months before it would just be empty bars dragging the averages down.
+  const now = nowYm(req);
   const first = await q.get('SELECT MIN(date) AS d FROM bills WHERE household_id = ? AND deleted_at IS NULL', h);
-  const firstYm = first?.d ? first.d.slice(0, 7) : ymOf(new Date());
+  const firstYm = first?.d ? first.d.slice(0, 7) : now;
   let startYm;
   if (range === 'all') {
     startYm = firstYm;
   } else {
-    const d = new Date();
-    d.setUTCDate(1);
-    d.setUTCMonth(d.getUTCMonth() - (Number(range) - 1));
-    startYm = ymOf(d);
+    const [ny, nm] = now.split('-').map(Number);
+    startYm = ymOf(new Date(Date.UTC(ny, nm - Number(range), 1)));
     if (startYm < firstYm) startYm = firstYm;
   }
+  if (startYm > now) startYm = now;
   const since = `${startYm}-01`;
-  const months = monthsFrom(startYm);
+  const months = monthsFrom(startYm, await lastYm(h, now));
 
   const monthlyRows = await q.all(
     `SELECT substr(b.date, 1, 7) AS ym,
@@ -139,8 +147,10 @@ r.get('/stats', requireHousehold, async (req, res) => {
 
   const houseTotal = monthly.reduce((a, m) => a + m.houseCents, 0);
   const myTotal = monthly.reduce((a, m) => a + m.myShareCents, 0);
-  const cur = monthly.at(-1);
-  const prev = monthly.at(-2);
+  // "This month" is the real current month, even when next month's bills are already in.
+  const curIdx = monthly.findIndex((m) => m.month === now);
+  const cur = monthly[curIdx];
+  const prev = curIdx > 0 ? monthly[curIdx - 1] : undefined;
   res.json({
     range,
     months: monthly,
@@ -166,9 +176,11 @@ r.get('/stats', requireHousehold, async (req, res) => {
 r.get('/stats/month', requireHousehold, async (req, res) => {
   const h = hid(req);
   const me = req.user.id;
+  const now = nowYm(req);
   const first = await q.get('SELECT MIN(date) AS d FROM bills WHERE household_id = ? AND deleted_at IS NULL', h);
-  const available = first?.d ? monthsFrom(first.d.slice(0, 7)) : [ymOf(new Date())]; // oldest first, up to this month
-  const asked = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month)) ? String(req.query.month) : ymOf(new Date());
+  // Oldest first, up to this month (or later, if next month's bills are already in).
+  const available = first?.d ? monthsFrom(first.d.slice(0, 7) < now ? first.d.slice(0, 7) : now, await lastYm(h, now)) : [now];
+  const asked = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month)) ? String(req.query.month) : now;
   const ym = asked;
   const idx = available.indexOf(ym);
   const prevYm = idx > 0 ? available[idx - 1] : null;

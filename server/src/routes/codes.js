@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { q } from '../db.js';
 import { setSession, publicUser } from '../auth.js';
 import { sendMail, emailEnabled } from '../notify.js';
-import { joinHousehold, COLORS } from './account.js';
+import { joinHousehold, houseForCode, inviteMiss, COLORS } from './account.js';
 
 /**
  * Sign in (and sign up, and password reset) with a 6-digit code emailed to you.
@@ -95,7 +95,10 @@ r.post('/auth/code/request', async (req, res) => {
     const name = String(req.body.name || '').trim();
     if (!name || name.length > 40) return res.status(400).json({ error: 'Enter your name (up to 40 characters)' });
     if (await q.get('SELECT id FROM users WHERE email = ?', email)) return res.status(409).json({ error: 'An account with that email already exists. Sign in instead.' });
-    const err = await issueCode(email, 'register', { name, inviteCode: String(req.body.inviteCode || '').trim().slice(0, 20) });
+    const inviteCode = String(req.body.inviteCode || '').trim().slice(0, 20);
+    // Catch a mistyped invite code now, before the email goes out, rather than quietly signing them up to no house.
+    if (inviteCode && !(await houseForCode(inviteCode))) return res.status(400).json({ error: inviteMiss });
+    const err = await issueCode(email, 'register', { name, inviteCode });
     return err ? res.status(429).json({ error: err }) : res.json({ ok: true });
   }
 

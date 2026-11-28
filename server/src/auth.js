@@ -86,6 +86,9 @@ export async function loadUser(req, _res, next) {
         const want = Number(req.headers['x-household'] || req.query.house || 0);
         const active = mine.includes(want) ? want : mine.includes(user.household_id) ? user.household_id : (mine[0] ?? null);
         req.user = { ...user, household_id: active };
+        // The app asked for a house they're no longer in (removed, or moved out on another device).
+        // Don't quietly act on a different house: requireHousehold refuses so the app can reload.
+        if (want && !mine.includes(want)) req.houseGone = true;
       }
     }
   } catch {
@@ -101,6 +104,7 @@ export function requireUser(req, res, next) {
 
 export function requireHousehold(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'Please sign in' });
+  if (req.houseGone && req.method !== 'GET') return res.status(409).json({ error: "You're no longer in that house, so nothing was saved. Reload to see your houses.", code: 'house-gone' });
   if (!req.user.household_id) return res.status(409).json({ error: 'Join or create a household first' });
   next();
 }
