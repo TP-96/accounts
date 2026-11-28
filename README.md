@@ -7,7 +7,7 @@ Bill splitting for roommates, a less janky Splitwise: unlimited bills, no ads, n
 
 ## What it does
 - **Accounts:**
-  - one account per roommate, and you join a house with an invite link
+  - one account per roommate, and you ask to join a house with an invite link and a house admin approves you
   - sign in and sign up with a 6-digit code emailed to you (no password needed), so every address is verified
   - a password is optional and secondary; forgotten passwords are reset by an emailed code
   - without email set up it falls back to email and password

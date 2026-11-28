@@ -75,7 +75,7 @@ Once email is set up, everyone signs in and creates accounts with a **6-digit co
 
 | Situation | What to do |
 |---|---|
-| **A new roommate moves in** | **Settings → House → Copy invite link**, then send it to them. |
+| **A new roommate moves in** | **Settings → House → Copy invite link**, then send it to them. When they use it, they're asked to wait for an admin: you get a notification, and an admin taps **Approve** (or **Turn down**) under **Settings → House → Waiting to join**. They can't see or add anything until they're approved. |
 | **Someone forgot their password** | They don't need a password at all: **Sign in → Email me a code**. To choose a new one, use **Use a password instead → Forgot password?**, which emails a code. Nobody can reset another person's password, not even the owner. Everything goes through the email on that account. |
 | **Someone moves out** | Make sure they're all square first (their balances show "—" on the home page). Then an admin goes to **Settings → House → Remove** (anyone can tap **Move out** for themselves). Their old bills stay in the history. |
 | **A bill was entered wrong** | Open it from **Bills**, then click **Edit** or **Delete**. Only the person who added a bill, or a house admin, can change, delete or restore it; anyone else can leave a comment on it asking for a fix. Everyone on it is told about changes. |

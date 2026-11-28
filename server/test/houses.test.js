@@ -46,6 +46,10 @@ function client() {
     use: (id) => { house = id; },
   };
 }
+/** The admin lets in everyone waiting to join the house they're looking at (joining needs an admin's OK). */
+async function approve(admin) {
+  for (const j of (await admin.get('/me')).data.household.joinRequests || []) assert.equal((await admin.post(`/household/requests/${j.id}/approve`)).status, 200);
+}
 const signUp = async (c, name) => (await c.post('/auth/register', { name, email: `${name.toLowerCase()}@h.test`, password: 'password1' })).data.user;
 
 test('one person, two houses: each house keeps its own bills, people and balances', async () => {
@@ -54,12 +58,14 @@ test('one person, two houses: each house keeps its own bills, people and balance
   const flat = (await maya.post('/household', { name: 'Flat' })).data.household;
   const J = await signUp(jon, 'Jon');
   await jon.post('/household/join', { code: flat.inviteCode });
+  await approve(maya);
   const S = await signUp(sam, 'Sam');
 
   // Maya starts a second house: the cottage, with Sam.
   const cottage = (await maya.post('/household', { name: 'Cottage' })).data.household;
   assert.notEqual(cottage.color, flat.color, 'each house gets its own colour');
   await sam.post('/household/join', { code: cottage.inviteCode });
+  await approve(maya);
 
   const me = (await maya.get('/me')).data;
   assert.deepEqual(me.households.map((h) => h.name), ['Flat', 'Cottage']);
@@ -84,7 +90,7 @@ test('one person, two houses: each house keeps its own bills, people and balance
   // Alerts say which house they came from, and the switcher counts unread per house.
   const jonAlerts = (await jon.get('/notifications')).data.notifications;
   assert.equal(jonAlerts[0].house.name, 'Flat');
-  assert.equal((await sam.get('/me')).data.households[0].unread, 1);
+  assert.equal((await sam.get('/me')).data.households[0].unread, 2); // "You're in Cottage" + the firewood bill
 
   // Nobody can reach a house they're not in by asking for it.
   const nosy = client();
@@ -102,6 +108,7 @@ test('joining twice is refused; leaving one house keeps the other', async () => 
   const one = (await a.post('/household', { name: 'One' })).data.household;
   const B = await signUp(b, 'Ben');
   await b.post('/household/join', { code: one.inviteCode });
+  await approve(a);
   assert.equal((await b.post('/household/join', { code: one.inviteCode })).status, 409);
   const two = (await b.post('/household', { name: 'Two' })).data.household;
   assert.equal((await b.get('/me')).data.households.length, 2);
@@ -119,7 +126,9 @@ test('joining twice is refused; leaving one house keeps the other', async () => 
   const gone = (await b.get('/me')).data;
   assert.equal(gone.household, null);
   assert.equal(gone.households.length, 0);
-  assert.equal((await b.post('/household/join', { code: one.inviteCode })).status, 200, 'rejoining works');
+  assert.equal((await b.post('/household/join', { code: one.inviteCode })).status, 202, 'rejoining asks the admin again');
+  await approve(a);
+  assert.equal((await b.get('/me')).data.household.name, 'One', 'rejoining works once approved');
   assert.equal((await a.get('/me')).data.household.formerMembers.length, 0);
   assert.ok(A.id !== B.id);
 });
@@ -169,6 +178,7 @@ test('house admins: creator is admin, can fix any bill and remove people; admin 
   const C = await signUp(cy, 'Cy');
   await bo.post('/household/join', { code: house.inviteCode });
   await cy.post('/household/join', { code: house.inviteCode });
+  await approve(ann);
   const members = (await bo.get('/me')).data.household.members;
   assert.equal(members.find((m) => m.id === B.id).role, 'member', 'people who join are members');
 
@@ -210,6 +220,7 @@ test('payments: the payer is always whoever records it; removal is limited to th
   const C = await signUp(cy, 'Pcy');
   await bo.post('/household/join', { code: house.inviteCode });
   await cy.post('/household/join', { code: house.inviteCode });
+  await approve(ann);
 
   // Cy tries to say Bo paid Ann: the server ignores fromUser and records Cy as the payer.
   const forged = (await cy.post('/payments', { fromUser: B.id, toUser: A.id, amount: '10' })).data.payment;
