@@ -20,6 +20,12 @@ export const APP_URL =
 
 export const emailEnabled = () => !!transport;
 
+/** The "Open Hearth" link in an alert email. It names the house, so someone in two houses lands on the right one. */
+export function emailLink(link, householdId) {
+  const path = link || '/';
+  return `${APP_URL}${householdId ? `${path}${path.includes('?') ? '&' : '?'}house=${householdId}` : path}`;
+}
+
 /**
  * Save an in-app notification for each recipient and email those who opted in.
  * Email failures never fail the request: the in-app copy is the source of truth.
@@ -35,15 +41,16 @@ export async function notify(userIds, { type, title, body = '', link = null, hou
   const users = await q.all('SELECT id, email, name, email_notifications FROM users WHERE id = ANY(?::int[])', unique);
   const recipients = users.filter((u) => u.email_notifications);
 
+  const url = emailLink(link, householdId);
   await Promise.allSettled(
     recipients.map((r) => {
       const subject = house ? `[${house.name}] ${title}` : title;
-      const text = `Hi ${r.name},\n\n${house ? `${house.name}\n` : ''}${title}\n${body}\n\nOpen Hearth: ${APP_URL}${link || ''}`;
+      const text = `Hi ${r.name},\n\n${house ? `${house.name}\n` : ''}${title}\n${body}\n\nOpen Hearth: ${url}`;
       if (!transport) {
         if (process.env.NODE_ENV !== 'test') console.log(`[email:dev] to=${r.email} subject="${subject}"`);
         return null;
       }
-      const send = transport.sendMail({ from: FROM, to: r.email, subject, text, html: emailHtml(r.name, title, body, `${APP_URL}${link || ''}`, house?.name) });
+      const send = transport.sendMail({ from: FROM, to: r.email, subject, text, html: emailHtml(r.name, title, body, url, house?.name) });
       const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timed out')), 4000));
       return Promise.race([send, timeout]).catch((err) => console.error('[email] failed for', r.email, err.message));
     })

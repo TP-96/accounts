@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { q } from '../db.js';
 import { requireHousehold } from '../auth.js';
-import { fmt, dollarsToCents, ValidationError } from '../money.js';
+import { fmt, ValidationError, computeShares } from '../money.js';
 import { notify, logActivity } from '../notify.js';
 import { notCreator } from './money.js';
 
@@ -130,19 +130,15 @@ r.get('/stats', requireHousehold, async (req, res) => {
     const t = JSON.parse(rb.template);
     const factor = rb.frequency === 'weekly' ? 52 / 12 : 1;
     recurringMonthlyCents += Math.round((t.amountCents || 0) * factor);
-    const n = (t.participants || []).length || 1;
-    if ((t.participants || []).some((p) => Number(p.userId) === me)) {
-      // Approximation for the summary line: equal split unless amounts/percent/shares say otherwise.
-      const mine = (t.participants || []).find((p) => Number(p.userId) === me);
-      let cents = (t.amountCents || 0) / n;
-      if (t.splitType === 'exact' && mine.amount != null) cents = dollarsToCents(Number(mine.amount));
-      if (t.splitType === 'percent' && mine.percent != null) cents = ((t.amountCents || 0) * Number(mine.percent)) / 100;
-      if (t.splitType === 'shares') {
-        const total = (t.participants || []).reduce((a, p) => a + (Number(p.shares) || 0), 0) || 1;
-        cents = ((t.amountCents || 0) * (Number(mine.shares) || 0)) / total;
-      }
-      recurringMyMonthlyCents += Math.round(cents * factor);
+    // Your share is worked out exactly the way the bill itself will be, so it matches to the cent.
+    let mine = 0;
+    try {
+      const parts = (t.participants || []).map((p) => ({ ...p, userId: Number(p.userId) }));
+      mine = computeShares(t.splitType || 'equal', t.amountCents || 0, parts).find((x) => x.userId === me)?.shareCents || 0;
+    } catch {
+      mine = 0; // a template that can no longer split (it will be paused when it next runs)
     }
+    recurringMyMonthlyCents += Math.round(mine * factor);
   }
 
   const houseTotal = monthly.reduce((a, m) => a + m.houseCents, 0);

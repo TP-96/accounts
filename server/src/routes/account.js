@@ -323,6 +323,7 @@ async function decide(req, res, approve) {
   );
   if (!jr) return res.status(404).json({ error: 'That request is no longer waiting. Someone may have already answered it.' });
   const [h, who] = [await q.get('SELECT * FROM households WHERE id = ?', hid), await getUser(jr.user_id)];
+  await clearJoinAlerts(hid, who);
   if (approve) {
     await addMember(who, h, req.user.id);
     await notify([who.id], { type: 'member', title: `You're in ${h.name}`, body: `${req.user.name} approved your request to join.`, link: '/', householdId: hid });
@@ -334,14 +335,24 @@ async function decide(req, res, approve) {
 r.post('/household/requests/:id/approve', requireHousehold, (req, res) => decide(req, res, true));
 r.post('/household/requests/:id/reject', requireHousehold, (req, res) => decide(req, res, false));
 
+/** Once a request is answered (or taken back), the "X wants to join" alerts no longer need anyone: mark them read. */
+async function clearJoinAlerts(householdId, user) {
+  const h = await q.get('SELECT name FROM households WHERE id = ?', householdId);
+  await q.run(
+    "UPDATE notifications SET read_at = now_iso() WHERE household_id = ? AND type = 'member' AND title = ? AND read_at IS NULL",
+    householdId, `${user.name} wants to join ${h.name}`
+  );
+}
+
 /** Take back your own request to join. */
 r.delete('/join-requests/:id', requireUser, async (req, res) => {
   const id = Number(req.params.id);
-  const done = await q.run(
-    "UPDATE join_requests SET status = 'cancelled', decided_at = now_iso(), decided_by = ? WHERE id = ? AND user_id = ? AND status = 'pending'",
+  const done = await q.get(
+    "UPDATE join_requests SET status = 'cancelled', decided_at = now_iso(), decided_by = ? WHERE id = ? AND user_id = ? AND status = 'pending' RETURNING household_id",
     req.user.id, Number.isInteger(id) ? id : 0, req.user.id
   );
-  if (!done.affectedRows) return res.status(404).json({ error: 'That request is no longer waiting' });
+  if (!done) return res.status(404).json({ error: 'That request is no longer waiting' });
+  await clearJoinAlerts(done.household_id, req.user);
   res.json({ pendingJoins: await myPendingJoins(req.user.id) });
 });
 
