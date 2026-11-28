@@ -12,7 +12,7 @@ if (!process.env.DATABASE_URL) process.env.DB_MEMORY = '1'; // fresh in-memory P
 const { default: app } = await import('../src/app.js');
 const { init, close, q } = await import('../src/db.js');
 const { runRecurring } = await import('../src/recurring.js');
-const { splitEqual, splitPercent, splitExact, splitShares } = await import('../src/money.js');
+const { splitEqual, splitPercent, splitExact, splitShares, toCents } = await import('../src/money.js');
 const { advanceDate } = await import('../src/recurring.js');
 const ExcelJS = (await import('exceljs')).default;
 
@@ -52,6 +52,13 @@ test('split math always sums to the total', () => {
   assert.equal(pct.reduce((a, s) => a + s.shareCents, 0), 10001);
   assert.throws(() => splitPercent(100, [{ userId: 1, percent: 50 }, { userId: 2, percent: 40 }]), /90%/);
   assert.throws(() => splitExact(1000, [{ userId: 1, amount: '4' }, { userId: 2, amount: '5' }]), /off by/);
+});
+
+test('dollar amounts convert to cents without float drift', () => {
+  assert.equal(toCents('1.005'), 101);
+  assert.equal(toCents('$1,234.56'), 123456);
+  assert.equal(toCents(0.29), 29);
+  assert.equal(toCents('19.99'), 1999);
 });
 
 test('monthly recurrence clamps to month end and keeps anchor day', () => {

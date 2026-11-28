@@ -2,6 +2,7 @@ node_modules/
 client/dist/
 client/public/ocr/
 server/data/
+data/
 .env
 .env.*
 !.env.example

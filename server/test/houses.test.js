@@ -201,3 +201,26 @@ test('house admins: creator is admin, can fix any bill and remove people; admin 
   // Members can still move themselves out.
   assert.equal((await cy.post(`/household/members/${C.id}/remove`)).status, 200);
 });
+
+test('payments: only the two people involved, or an admin, can record or remove one', async () => {
+  const ann = client(), bo = client(), cy = client();
+  const A = await signUp(ann, 'Pam');
+  const house = (await ann.post('/household', { name: 'Payment rules house' })).data.household;
+  const B = await signUp(bo, 'Pob');
+  const C = await signUp(cy, 'Pcy');
+  await bo.post('/household/join', { code: house.inviteCode });
+  await cy.post('/household/join', { code: house.inviteCode });
+
+  // Cy (a member) can't invent a payment between Bo and Ann.
+  assert.equal((await cy.post('/payments', { fromUser: B.id, toUser: A.id, amount: '10' })).status, 403);
+  // Bo records one he made; Cy can't remove it, Ann (the recipient) can.
+  const p1 = (await bo.post('/payments', { toUser: A.id, amount: '10' })).data.payment;
+  assert.equal((await cy.del(`/payments/${p1.id}`)).status, 403);
+  assert.equal((await ann.del(`/payments/${p1.id}`)).status, 200);
+  // Bo records "Cy paid me": allowed, since Bo received it. Ann (admin, not involved) can remove it.
+  const p2 = (await bo.post('/payments', { fromUser: C.id, toUser: B.id, amount: '5' })).data.payment;
+  assert.ok(p2.id);
+  assert.equal((await ann.del(`/payments/${p2.id}`)).status, 200);
+  // An admin can record a payment between two other people.
+  assert.equal((await ann.post('/payments', { fromUser: C.id, toUser: B.id, amount: '5' })).status, 201);
+});
