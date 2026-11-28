@@ -148,7 +148,8 @@ test('bills 10: people listed twice, outsiders, or an outside payer are refused'
 test('bills 11: percentages that do not total 100 are refused', async () => {
   const { people } = await house(2);
   const [a, b] = people;
-  const x = R.int(1, 98);
+  // Keep the second share positive even with the -20 offset, so the total (not a negative share) is what's refused.
+  const x = R.int(1, 79);
   const off = R.pick([1, -1, 5, -20]);
   const r = await a.c.post('/bills', {
     title: 'Pct', amountCents: 1000, paidBy: a.id, splitType: 'percent',
