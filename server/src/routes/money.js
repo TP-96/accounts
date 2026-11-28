@@ -56,7 +56,8 @@ r.post('/bills', async (req, res) => {
   const id = await createBill(hid(req), req.user.id, bill);
 
   if (['weekly', 'monthly'].includes(req.body.repeat)) {
-    const template = { ...req.body, date: undefined, repeat: undefined, amountCents: bill.amountCents };
+    // anchorDay: a bill on the 31st repeats on the last day of shorter months, then goes back to the 31st.
+    const template = { ...req.body, date: undefined, repeat: undefined, amountCents: bill.amountCents, anchorDay: Number(bill.date.slice(8, 10)) };
     const rec = await q.get(
       'INSERT INTO recurring_bills (household_id, template, frequency, next_date, created_by) VALUES (?, ?, ?, ?, ?) RETURNING id',
       hid(req), JSON.stringify(template), req.body.repeat, advanceDate(bill.date, req.body.repeat), req.user.id

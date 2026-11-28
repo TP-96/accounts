@@ -27,7 +27,10 @@ export async function runRecurring(today = new Date().toISOString().slice(0, 10)
   let created = 0;
   for (const r of due) {
     const template = JSON.parse(r.template);
-    const anchorDay = template.anchorDay || Number(r.next_date.slice(8, 10));
+    // Older series didn't save their day of the month: take it from the first bill they made, not from
+    // next_date, which has already been clamped (Jan 31 -> Feb 28 would otherwise stick at the 28th).
+    const firstBill = template.anchorDay ? null : await q.get('SELECT MIN(date) AS d FROM bills WHERE recurring_id = ?', r.id);
+    const anchorDay = template.anchorDay || Number((firstBill?.d || r.next_date).slice(8, 10));
     let current = r.next_date;
     let guard = 0;
     while (current <= today && guard++ < 60) {
