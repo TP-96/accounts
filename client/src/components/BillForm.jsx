@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
-import { useSession } from '../lib/session.jsx';
-import { money, parseCents, today, CATEGORY_LABELS } from '../lib/format.js';
+import { useSession, useData } from '../lib/session.jsx';
+import { money, parseCents, today, shortDate, CATEGORY_LABELS } from '../lib/format.js';
 import { Avatar, Modal, ErrorNote } from './ui.jsx';
 import ReceiptScanner from './ReceiptScanner.jsx';
 
@@ -97,6 +97,10 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
   const [paidBy, setPaidBy] = useState(bill?.paidBy || user.id);
   const [splitType, setSplitType] = useState(bill?.splitType || 'equal');
   const [repeat, setRepeat] = useState('none');
+  // Editing a bill from a series that's still repeating: offer to change the bills still to come, too.
+  const { data: rec } = useData(editing && bill.recurringId ? '/recurring' : null);
+  const series = editing && bill.recurringId ? rec?.recurring.find((r) => r.id === bill.recurringId) : null;
+  const [alsoFuture, setAlsoFuture] = useState(false);
   const [rows, setRows] = useState(() =>
     members.map((m) => {
       const s = bill?.shares.find((x) => x.userId === m.id);
@@ -187,6 +191,7 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
       splitType,
       amountCents: totalCents,
       repeat: editing ? undefined : repeat,
+      alsoFuture: series ? alsoFuture : undefined,
       participants: rows
         .filter((r) => r.on)
         .map((r) =>
@@ -195,7 +200,7 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
     };
     try {
       const res = editing ? await api.put(`/bills/${bill.id}`, body) : await api.post('/bills', body);
-      toast(editing ? 'Bill updated' : `Added ${title} — roommates notified`);
+      toast(editing ? (res.futureUpdated ? 'Bill updated, and the next ones will match' : 'Bill updated') : `Added ${title} — roommates notified`);
       bump();
       onSaved?.(res.bill);
       onClose();
@@ -326,6 +331,15 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
               <option value="monthly">Every month</option>
               <option value="weekly">Every week</option>
             </select>
+          </label>
+        )}
+        {series && (
+          <label className="check also-future">
+            <input type="checkbox" checked={alsoFuture} onChange={(e) => setAlsoFuture(e.target.checked)} />
+            <span>
+              Use these changes for future bills too
+              <small className="faint"> (this repeats {series.frequency === 'weekly' ? 'every week' : 'every month'}, next on {shortDate(series.nextDate)})</small>
+            </span>
           </label>
         )}
         <ErrorNote error={error} />

@@ -147,7 +147,7 @@ export default function PaymentForm({ initial = {}, onClose }) {
           </label>
           <label className="field">
             <span>Date</span>
-            <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <input className="input" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
           </label>
         </div>
         <label className="field">

@@ -3,6 +3,8 @@ import { computeShares, toCents, fmt, ValidationError, isIsoDate } from './money
 import { notify, logActivity } from './notify.js';
 import { pairwiseBalances } from './balances.js';
 
+const isoDaysFromNow = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+
 export const CATEGORIES = ['rent', 'utilities', 'internet', 'groceries', 'household', 'food', 'transport', 'entertainment', 'other'];
 
 /** Validate raw input and return a normalized bill (cents + shares). */
@@ -21,6 +23,9 @@ export async function normalizeBill(householdId, input, { alsoAllow = [] } = {})
   const year = Number(date.slice(0, 4));
   const thisYear = new Date().getUTCFullYear();
   if (year < 2000 || year > thisYear + 5) throw new ValidationError(`Check the date: ${date.slice(0, 4)} looks like a typo`);
+  // A bill more than a year away is almost always the wrong year (2027 for 2026), and it would sit in the
+  // balances and stats as if it were real. Repeating bills make future ones on their own, so nobody needs this.
+  if (year <= thisYear + 5 && date > isoDaysFromNow(366)) throw new ValidationError(`That date is more than a year away. Check the year: did you mean ${thisYear}?`);
 
   // alsoAllow: people who moved out but are already on a bill being edited (see PUT /bills/:id).
   const memberIds = new Set([...(await q.all('SELECT id FROM active_members WHERE household_id = ?', householdId)).map((u) => u.id), ...alsoAllow]);

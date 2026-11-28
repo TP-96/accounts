@@ -260,7 +260,7 @@ test('moving out; and nobody can reset another roommate\'s password', async () =
   await a.post('/bills', { title: 'Rent', amount: 1000, paidBy: A.id, splitType: 'equal', participants: [{ userId: A.id }, { userId: B.id }], repeat: 'monthly' });
   const blocked = await a.post(`/household/members/${B.id}/remove`);
   assert.equal(blocked.status, 409);
-  assert.match(blocked.data.error, /settle up first/);
+  assert.match(blocked.data.error, /all square with everyone before moving out/);
 
   await b.post('/payments', { toUser: A.id, amount: 550 });
   const removed = await a.post(`/household/members/${B.id}/remove`);

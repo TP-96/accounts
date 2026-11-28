@@ -73,6 +73,7 @@ export default function Bills() {
           <div className="section-head">
             <h2>Repeating bills</h2>
           </div>
+          <p className="faint" style={{ margin: '0 0 8px' }}>Price changed? Open the latest one, tap Edit, and tick “Use these changes for future bills too”.</p>
           <ul className="rows">
             {rec.recurring.map((r) => (
               <li key={r.id} className="row">

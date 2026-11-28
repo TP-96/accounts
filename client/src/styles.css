@@ -2948,3 +2948,24 @@ table.ledger {
   pointer-events: none;
   z-index: 1000;
 }
+
+/* ---------- Editing a repeating bill: also change the ones to come ---------- */
+.also-future {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r);
+  background: var(--sheet);
+  cursor: pointer;
+}
+.also-future input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.also-future small {
+  display: block;
+}
