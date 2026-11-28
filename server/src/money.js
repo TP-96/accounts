@@ -20,9 +20,20 @@ export function isIsoDate(s) {
 
 export const dollarsToCents = (n) => Math.round(Number((n * 100).toPrecision(12)));
 
+/**
+ * Clean up a typed amount. Quebec-style "12,50" means $12.50 (not $1,250), and so do "1 234,56" and "1.234,56";
+ * "1,250" (three digits after the comma) is still one thousand two hundred fifty.
+ */
+export function amountText(str) {
+  let s = String(str).replace(/[$\s ]/g, '');
+  if (/^-?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');
+  return s.replace(/,/g, '');
+}
+
 /** Parse "12.34" / 12.34 into 1234 cents. */
 export function toCents(value) {
-  const n = typeof value === 'string' ? Number(value.replace(/[$,\s]/g, '')) : Number(value);
+  const n = typeof value === 'string' ? Number(amountText(value)) : Number(value);
   if (!Number.isFinite(n)) throw new ValidationError('Amount must be a number');
   return dollarsToCents(n);
 }
