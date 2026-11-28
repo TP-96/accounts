@@ -249,3 +249,15 @@ test('bills 31: editing a repeating bill can change the bills still to come', as
   assert.equal(t.title, 'Internet (new plan)');
   assert.equal(t.alsoFuture, undefined);
 });
+
+test('bills 32: a repeating bill dated in the past adds the ones already due straight away', async () => {
+  const { people: [p] } = await house(1);
+  const d = new Date();
+  const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 2, 1)).toISOString().slice(0, 10);
+  const r = await p.c.post('/bills', { title: 'Rent', amountCents: 10000, paidBy: p.id, date: start, repeat: 'monthly', participants: [{ userId: p.id }] });
+  assert.equal(r.status, 201);
+  const dates = (await p.c.get('/bills')).data.bills.filter((b) => b.title === 'Rent').map((b) => b.date);
+  assert.equal(dates.length, 3, `expected 3 bills, got ${dates.join(', ')}`);
+  const next = (await p.c.get('/recurring')).data.recurring[0].nextDate;
+  assert.ok(next > new Date().toISOString().slice(0, 10), `next date ${next} should be in the future`);
+});

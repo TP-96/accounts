@@ -4,6 +4,7 @@ import { useSession, useData } from '../lib/session.jsx';
 import { money, parseCents, today, shortDate, CATEGORY_LABELS } from '../lib/format.js';
 import { Avatar, Modal, ErrorNote } from './ui.jsx';
 import ReceiptScanner from './ReceiptScanner.jsx';
+import { missedRepeats } from '../lib/repeat.js';
 
 const SPLIT_HELP = {
   equal: 'Everyone ticked pays the same.',
@@ -331,6 +332,16 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
               <option value="monthly">Every month</option>
               <option value="weekly">Every week</option>
             </select>
+            {(() => {
+              const missed = missedRepeats(date, repeat, today());
+              if (!missed.length) return null;
+              const list = missed.length <= 3 ? missed.map(shortDate).join(', ') : `${shortDate(missed[0])} to ${shortDate(missed[missed.length - 1])}`;
+              return (
+                <small className="faint" role="note">
+                  Heads up: that date has passed, so {missed.length === 1 ? 'the bill' : `${missed.length} bills`} for {list} will be added right away too, and everyone on it is told. To start fresh, set the date to the next one due.
+                </small>
+              );
+            })()}
           </label>
         )}
         {series && (

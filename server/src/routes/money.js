@@ -5,7 +5,7 @@ import { normalizeBill, createBill, updateBill, getBill, serializeBill, CATEGORI
 import { toCents, fmt, ValidationError, isIsoDate } from '../money.js';
 import { notify, logActivity } from '../notify.js';
 import { balancesFor, householdNets, simplifyDebts, ledgerFor, ledgerRange } from '../balances.js';
-import { advanceDate, runRecurringThrottled } from '../recurring.js';
+import { advanceDate, runRecurring, runRecurringThrottled } from '../recurring.js';
 import { isAdmin } from './account.js';
 
 const r = Router();
@@ -66,6 +66,9 @@ r.post('/bills', async (req, res) => {
       hid(req), JSON.stringify(template), req.body.repeat, advanceDate(bill.date, req.body.repeat), req.user.id
     );
     await q.run('UPDATE bills SET recurring_id = ? WHERE id = ?', rec.id, id);
+    // Dated in the past? Add the ones already due now (the form warns about this), rather than whenever the
+    // background run next comes round, which left "next on Oct 1" showing in November for up to 10 minutes.
+    if (rec && advanceDate(bill.date, req.body.repeat) <= todayIso()) await runRecurring();
   }
   res.status(201).json({ bill: await getBill(hid(req), id) });
 });
