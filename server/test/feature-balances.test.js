@@ -53,8 +53,9 @@ test('balances 3: each pair agrees: what A says B owes is what B says they owe A
       if (a.id === b.id) continue;
       const aSays = views.get(a.id).people.find((x) => x.user.id === b.id).balanceCents;
       const bSays = views.get(b.id).people.find((x) => x.user.id === a.id).balanceCents;
-      assert.equal(aSays, -bSays);
-      assert.equal(aSays, model.owes(b.id, a.id));
+      // `+ 0` turns -0 into 0: strict equality tells them apart, which made this fail now and then when a pair was exactly settled.
+      assert.equal(aSays, -bSays + 0);
+      assert.equal(aSays, model.owes(b.id, a.id) + 0);
     }
   }
 });

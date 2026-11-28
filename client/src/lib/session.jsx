@@ -37,10 +37,14 @@ export function SessionProvider({ children }) {
     refresh();
   }, [refresh]);
 
+  const lastUnread = useRef(null);
   const pollUnread = useCallback(async () => {
     try {
       const d = await api.get('/notifications');
       setUnread(d.unread);
+      // A new alert means a roommate added a bill or a payment: reload what's on screen so balances aren't stale.
+      if (lastUnread.current != null && d.unread > lastUnread.current) setVersion((v) => v + 1);
+      lastUnread.current = d.unread;
     } catch {
       /* signed out */
     }

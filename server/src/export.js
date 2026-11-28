@@ -104,8 +104,17 @@ export async function buildWorkbook(householdId, userId) {
   plan.forEach((p) => wsBal.addRow({ who: `${p.from.name} → ${p.to.name}`, net: cents(p.amountCents) }));
 
   // 4. One ledger sheet per roommate pair from the requester's view, plus overall.
+  // Excel sheet names: 31 characters at most, none of * ? : \ / [ ], and no two alike (two roommates can share a name).
+  const usedNames = new Set(wb.worksheets.map((w) => w.name.toLowerCase()));
+  const sheetName = (title) => {
+    const clean = title.replace(/[*?:\\/[\]]/g, '-').replace(/^'+|'+$/g, '').trim() || 'Ledger';
+    let name = clean.slice(0, 31);
+    for (let n = 2; usedNames.has(name.toLowerCase()); n++) name = `${clean.slice(0, 31 - ` (${n})`.length)} (${n})`;
+    usedNames.add(name.toLowerCase());
+    return name;
+  };
   const addLedger = (title, rows, label) => {
-    const ws = wb.addWorksheet(title.slice(0, 31));
+    const ws = wb.addWorksheet(sheetName(title));
     ws.columns = [
       { header: 'Date', key: 'date', width: 12 },
       { header: 'Type', key: 'kind', width: 10 },

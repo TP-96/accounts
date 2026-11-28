@@ -102,7 +102,9 @@ test('full roommate flow: bills, payments, balances, ledger, export', async () =
   const bn = (await b.get('/notifications')).data;
   assert.equal(bn.unread, 3); // "You're in Maple St" + "Cam joined" + the hydro bill
   assert.match(bn.notifications[0].title, /You owe Alex \$50\.00 for Hydro/);
-  assert.equal((await a.get('/notifications')).data.unread, 2); // only "Bea/Cam wants to join" notices for Alex
+  // Alex only got the "Bea/Cam wants to join" notices, and they were cleared when Alex let them in.
+  assert.equal((await a.get('/notifications')).data.unread, 0);
+  assert.equal((await a.get('/notifications')).data.notifications.length, 2);
   assert.ok((await a.get('/notifications')).data.notifications.every((n) => n.type === 'member'));
 
   // Bea pays $60 groceries, only Bea & Cam, 75/25 by percent.

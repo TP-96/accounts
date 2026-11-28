@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { useSession, useData } from '../lib/session.jsx';
 import { money, parseCents, today, METHOD_LABELS } from '../lib/format.js';
@@ -22,9 +22,12 @@ export default function PaymentForm({ initial = {}, onClose }) {
     setToUser(id);
     if (!amountTouched) setAmount(owedTo(id) ? (owedTo(id) / 100).toFixed(2) : '');
   };
+  const prefilled = useRef(false);
   useEffect(() => {
     // Balances arrive a moment after the form opens: fill in what you owe, unless you've typed something.
-    if (!bal || amountTouched) return;
+    // Only the first time: if balances reload while the form is open, don't switch the person you picked.
+    if (!bal || amountTouched || prefilled.current) return;
+    prefilled.current = true;
     let id = toUser;
     if (!initial.toUser) {
       const firstOwed = others.find((m) => owedTo(m.id) > 0);

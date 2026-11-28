@@ -20,12 +20,26 @@ export function isIsoDate(s) {
 
 export const dollarsToCents = (n) => Math.round(Number((n * 100).toPrecision(12)));
 
+/**
+ * Clean up a typed amount. Quebec-style "12,50" means $12.50 (not $1,250), and so do "1 234,56" and "1.234,56";
+ * "1,250" (three digits after the comma) is still one thousand two hundred fifty.
+ */
+export function amountText(str) {
+  let s = String(str).replace(/[$\s ]/g, '');
+  if (/^-?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');
+  return s.replace(/,/g, '');
+}
+
 /** Parse "12.34" / 12.34 into 1234 cents. */
 export function toCents(value) {
-  const n = typeof value === 'string' ? Number(value.replace(/[$,\s]/g, '')) : Number(value);
+  const n = typeof value === 'string' ? Number(amountText(value)) : Number(value);
   if (!Number.isFinite(n)) throw new ValidationError('Amount must be a number');
   return dollarsToCents(n);
 }
+
+/** A percent or share count, allowing a decimal comma ("33,3"). Blank is not zero: it's refused. */
+const decimal = (v) => (typeof v === 'string' ? (v.trim() ? Number(v.trim().replace(',', '.')) : NaN) : Number(v));
 
 /** Equal split; leftover cents go to the first participants (deterministic). */
 export function splitEqual(totalCents, userIds) {
@@ -57,13 +71,14 @@ export function splitExact(totalCents, entries) {
 /** Percentages; must total 100. Uses largest-remainder rounding so cents sum exactly. */
 export function splitPercent(totalCents, entries) {
   if (!entries.length) throw new ValidationError('Pick at least one person for this bill');
-  const pcts = entries.map((e) => Number(e.percent));
+  const pcts = entries.map((e) => decimal(e.percent));
   if (pcts.some((p) => !Number.isFinite(p) || p < 0)) throw new ValidationError('Percentages must be positive numbers');
   const total = pcts.reduce((a, b) => a + b, 0);
   if (Math.abs(total - 100) > 0.001) throw new ValidationError(`Percentages add up to ${round2(total)}%, not 100%`);
 
+  // Scale by the actual total (not 100), so 33.333 + 33.333 + 33.334 or a tiny rounding slip still splits the whole bill.
   const raw = entries.map((e, i) => {
-    const exact = (totalCents * pcts[i]) / 100;
+    const exact = (totalCents * pcts[i]) / total;
     return { userId: e.userId, percent: pcts[i], floor: Math.floor(exact), frac: exact - Math.floor(exact), i };
   });
   let remainder = totalCents - raw.reduce((a, r) => a + r.floor, 0);
@@ -84,7 +99,7 @@ export function splitPercent(totalCents, entries) {
  */
 export function splitShares(totalCents, entries) {
   if (!entries.length) throw new ValidationError('Pick at least one person for this bill');
-  const units = entries.map((e) => Number(e.shares));
+  const units = entries.map((e) => decimal(e.shares));
   if (units.some((u) => !Number.isFinite(u) || u < 0)) throw new ValidationError('Shares must be zero or more');
   if (units.some((u) => u > 1000)) throw new ValidationError('That is a lot of shares — use a smaller number');
   const sum = units.reduce((a, b) => a + b, 0);

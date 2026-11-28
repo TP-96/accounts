@@ -118,7 +118,7 @@ export default function Ledger() {
         </div>
 
         <p className="faint" style={{ margin: '0 0 10px' }}>
-          <span className="owed">Green +</span> means money coming to {you ? 'you' : viewer.name}. <span className="owe">Red −</span> means {you ? 'you owe' : `${viewer.name} owes`} it.
+          <span className="owed">Green +</span> means the balance moved {you ? 'your' : `${viewer.name}'s`} way. <span className="owe">Red −</span> means it moved the other way, for example {you ? 'your share of a bill, or a roommate paying you back' : `${viewer.name}'s share of a bill, or someone paying ${viewer.name} back`}.
         </p>
         {!data ? (
           <Loading />

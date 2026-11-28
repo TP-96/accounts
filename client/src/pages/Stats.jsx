@@ -70,7 +70,7 @@ function Overview({ openMonth }) {
     }
   });
   const [asTable, setAsTable] = useState(false);
-  const { data } = useData(`/stats?range=${range}`);
+  const { data } = useData(`/stats?range=${range}&now=${thisYm()}`);
   const { user, memberById } = useSession();
 
   const pick = (r) => {
@@ -283,7 +283,7 @@ function PeopleTable({ title, people, note }) {
 
 function MonthView({ ym, setMonth }) {
   const { user, memberById } = useSession();
-  const { data } = useData(`/stats/month?month=${ym}`);
+  const { data } = useData(`/stats/month?month=${ym}&now=${thisYm()}`);
   const longName = (m) => monthLabel(m, true);
 
   return (

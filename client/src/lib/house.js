@@ -8,6 +8,21 @@ try {
   /* storage blocked */
 }
 
+// A link from an alert email names its house (?house=12): open that house, not whichever one this device last showed.
+// The server only honours it if you belong to that house.
+try {
+  const url = new URL(window.location.href);
+  const fromLink = Number(url.searchParams.get('house'));
+  if (fromLink) {
+    current = fromLink;
+    localStorage.setItem(KEY, String(current));
+    url.searchParams.delete('house');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  }
+} catch {
+  /* not in a browser, or storage blocked */
+}
+
 export const getHouse = () => current;
 
 export function setHouse(id) {

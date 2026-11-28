@@ -49,7 +49,7 @@ export function JoinRequests({ requests }) {
       <div className="set-group" id="join-requests">Waiting to join ({requests.length})</div>
       <ul className="rows" style={{ marginBottom: 8 }}>
         {requests.map((j) => (
-          <li key={j.id} className="row with-avatar member-row">
+          <li key={j.id} className="row with-avatar member-row join-request">
             <Avatar user={j.user} />
             <span className="row-main">
               <span className="row-title">{j.user.name}</span>
@@ -57,10 +57,10 @@ export function JoinRequests({ requests }) {
             </span>
             <span className="row-end member-actions">
               <button className="btn btn-sm btn-primary" disabled={busy === j.id} onClick={() => answer(j, true)} aria-label={`Let ${j.user.name} in`}>
-                <Check size={15} /> <span className="hide-xs">Let in</span>
+                <Check size={15} /> Let in
               </button>
               <button className="btn btn-sm btn-ghost" disabled={busy === j.id} onClick={() => answer(j, false)} aria-label={`Turn down ${j.user.name}`}>
-                <X size={15} /> <span className="hide-xs">Turn down</span>
+                <X size={15} /> Turn down
               </button>
             </span>
           </li>

@@ -6,7 +6,7 @@ import { pairwiseBalances } from './balances.js';
 export const CATEGORIES = ['rent', 'utilities', 'internet', 'groceries', 'household', 'food', 'transport', 'entertainment', 'other'];
 
 /** Validate raw input and return a normalized bill (cents + shares). */
-export async function normalizeBill(householdId, input) {
+export async function normalizeBill(householdId, input, { alsoAllow = [] } = {}) {
   const title = String(input.title || '').trim();
   if (!title) throw new ValidationError('Give the bill a name');
   if (title.length > 120) throw new ValidationError('Name is too long');
@@ -17,12 +17,21 @@ export async function normalizeBill(householdId, input) {
   if (amountCents > 100_000_000) throw new ValidationError('Amount is unrealistically large');
   const date = input.date || new Date().toISOString().slice(0, 10);
   if (!isIsoDate(date)) throw new ValidationError('Invalid date');
+  // A typo like 2062 or 1926 would otherwise stretch the stats charts across decades.
+  const year = Number(date.slice(0, 4));
+  const thisYear = new Date().getUTCFullYear();
+  if (year < 2000 || year > thisYear + 5) throw new ValidationError(`Check the date: ${date.slice(0, 4)} looks like a typo`);
 
-  const memberIds = new Set((await q.all('SELECT id FROM active_members WHERE household_id = ?', householdId)).map((u) => u.id));
+  // alsoAllow: people who moved out but are already on a bill being edited (see PUT /bills/:id).
+  const memberIds = new Set([...(await q.all('SELECT id FROM active_members WHERE household_id = ?', householdId)).map((u) => u.id), ...alsoAllow]);
   const paidBy = Number(input.paidBy);
   if (!memberIds.has(paidBy)) throw new ValidationError('Whoever paid must be in the household');
 
-  const participants = (input.participants || []).map((p) => ({ ...p, userId: Number(p.userId) }));
+  if (input.participants != null && !Array.isArray(input.participants)) throw new ValidationError('Pick who this bill is split between');
+  const participants = (input.participants || []).map((p) => {
+    if (!p || typeof p !== 'object') throw new ValidationError('Pick who this bill is split between');
+    return { ...p, userId: Number(p.userId) };
+  });
   if (new Set(participants.map((p) => p.userId)).size !== participants.length) throw new ValidationError('Someone is listed twice');
   for (const p of participants) if (!memberIds.has(p.userId)) throw new ValidationError('Everyone on the bill must be in the household');
 
@@ -169,4 +178,11 @@ export function serializeBill(b, shares) {
     updatedAt: b.updated_at,
     shares,
   };
+}
+
+/** People on this bill (payer or sharer) who have since moved out of the house. */
+export async function formerOnBill(householdId, bill) {
+  const ids = [...new Set([bill.paidBy, ...bill.shares.map((s) => s.userId)])];
+  const active = new Set((await q.all('SELECT id FROM active_members WHERE household_id = ?', householdId)).map((u) => u.id));
+  return ids.filter((id) => !active.has(id));
 }

@@ -112,3 +112,20 @@ test('empty input is safe', () => {
   assert.equal(r.merchant, null);
   assert.deepEqual(r.items, []);
 });
+
+test('stores across Canada fill in a name and category, accents or not', () => {
+  const cases = [
+    ['SHOPPERS\n2026-10-20\nTOTAL 4.50\nCASH 20.00\nCHANGE 15.50', 'Shoppers', 'household', 450],
+    ['IGA\n2026-10-21\nSOUS-TOTAL 20,00\nTPS 1,00\nTVQ 2,00\nTOTAL 23,00', 'IGA', 'groceries', 2300],
+    ['MAXI\n21/10/2026\nTOTAL 12,50 $', 'Maxi', 'groceries', 1250],
+    ['HYDRO-QUEBEC\nFacture\n2026-10-01\nTOTAL 88,20', 'Hydro-Québec', 'utilities', 8820],
+    ['VIDEOTRON\n2026-10-01\nTOTAL 95.00', 'Vidéotron', 'internet', 9500],
+    ['WALMART SUPERCENTRE\n2026-10-01\nTOTAL 5.00', 'Walmart', 'groceries', 500],
+  ];
+  for (const [text, title, category, cents] of cases) {
+    const r = parseReceipt(text, { today });
+    assert.equal(r.title, title, text);
+    assert.equal(r.category, category, text);
+    assert.equal(r.totalCents, cents, text);
+  }
+});

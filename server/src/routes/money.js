@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { requireHousehold } from '../auth.js';
-import { normalizeBill, createBill, updateBill, getBill, serializeBill, CATEGORIES } from '../bills.js';
+import { normalizeBill, createBill, updateBill, getBill, serializeBill, CATEGORIES, formerOnBill } from '../bills.js';
 import { toCents, fmt, ValidationError, isIsoDate } from '../money.js';
 import { notify, logActivity } from '../notify.js';
 import { balancesFor, householdNets, simplifyDebts, ledgerFor, ledgerRange } from '../balances.js';
@@ -28,9 +28,12 @@ r.get('/bills', async (req, res) => {
     `SELECT * FROM bills WHERE household_id = ? AND deleted_at IS NULL
        AND (?::text = '' OR title ILIKE ? OR description ILIKE ?)
        AND (?::text = '' OR category = ?)
-     ORDER BY date DESC, id DESC LIMIT 500`,
+     ORDER BY date DESC, id DESC LIMIT 501`,
     hid(req), search, like, like, category, category
   );
+  // Only the newest 500 come back; say so, so the list doesn't look like older bills vanished.
+  const more = rows.length > 500;
+  if (more) rows.pop();
   const shares = rows.length
     ? await q.all('SELECT * FROM bill_shares WHERE bill_id = ANY(?::int[])', rows.map((b) => b.id))
     : [];
@@ -42,7 +45,7 @@ r.get('/bills', async (req, res) => {
   for (const list of byBill.values()) list.sort((a, b) => a.userId - b.userId);
   let bills = rows.map((b) => serializeBill(b, byBill.get(b.id) || []));
   if (mine) bills = bills.filter((b) => b.paidBy === req.user.id || b.shares.some((s) => s.userId === req.user.id));
-  res.json({ bills, categories: CATEGORIES });
+  res.json({ bills, categories: CATEGORIES, more });
 });
 
 r.get('/bills/:id', async (req, res) => {
@@ -56,7 +59,8 @@ r.post('/bills', async (req, res) => {
   const id = await createBill(hid(req), req.user.id, bill);
 
   if (['weekly', 'monthly'].includes(req.body.repeat)) {
-    const template = { ...req.body, date: undefined, repeat: undefined, amountCents: bill.amountCents };
+    // anchorDay: a bill on the 31st repeats on the last day of shorter months, then goes back to the 31st.
+    const template = { ...req.body, date: undefined, repeat: undefined, amountCents: bill.amountCents, anchorDay: Number(bill.date.slice(8, 10)) };
     const rec = await q.get(
       'INSERT INTO recurring_bills (household_id, template, frequency, next_date, created_by) VALUES (?, ?, ?, ?, ?) RETURNING id',
       hid(req), JSON.stringify(template), req.body.repeat, advanceDate(bill.date, req.body.repeat), req.user.id
@@ -80,7 +84,24 @@ r.put('/bills/:id', async (req, res) => {
   const bill = await getBill(hid(req), id);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   if (await notCreator(req, res, bill.createdBy, 'edit')) return;
-  await updateBill(hid(req), req.user.id, id, await normalizeBill(hid(req), req.body));
+  // Someone on this bill has moved out. They left settled up, so the money on it can't change any more,
+  // but fixing the name, note, category or date is still fine.
+  const gone = await formerOnBill(hid(req), bill);
+  const next = await normalizeBill(hid(req), req.body, { alsoAllow: gone });
+  if (gone.length) {
+    const key = (shares) => shares.filter((s) => s.shareCents > 0).map((s) => `${s.userId}:${s.shareCents}`).sort().join(',');
+    const samePeople = (a, b) => a.map((s) => s.userId).sort().join(',') === b.map((s) => s.userId).sort().join(',');
+    const unchanged = next.amountCents === bill.amountCents && next.paidBy === bill.paidBy;
+    if (unchanged && (key(next.shares) === key(bill.shares) || (next.splitType === 'equal' && bill.splitType === 'equal' && samePeople(next.shares, bill.shares)))) {
+      // Same bill, same people: keep the shares exactly as they were (an equal split can shift a cent with the order).
+      next.splitType = bill.splitType;
+      next.shares = bill.shares.map((s) => ({ userId: s.userId, shareCents: s.shareCents, percent: s.percent, units: s.units }));
+    } else {
+      const names = (await q.all('SELECT name FROM users WHERE id = ANY(?::int[]) ORDER BY id', gone)).map((u) => u.name).join(' and ');
+      throw new ValidationError(`${names} moved out after settling up, so the amount and who owes what on this bill can't change. You can still change its name, note, category or date.`);
+    }
+  }
+  await updateBill(hid(req), req.user.id, id, next);
   res.json({ bill: await getBill(hid(req), id) });
 });
 
@@ -88,6 +109,11 @@ r.delete('/bills/:id', async (req, res) => {
   const bill = await getBill(hid(req), Number(req.params.id));
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   if (await notCreator(req, res, bill.createdBy, 'delete')) return;
+  const gone = await formerOnBill(hid(req), bill);
+  if (gone.length) {
+    const names = (await q.all('SELECT name FROM users WHERE id = ANY(?::int[]) ORDER BY id', gone)).map((u) => u.name).join(' and ');
+    throw new ValidationError(`${names} moved out after settling up, so this bill can't be deleted: it would change what they owed. If it was wrong, record a payment to even things out instead.`);
+  }
   await tx(async (t) => {
     await t.run('UPDATE bills SET deleted_at = now_iso() WHERE id = ?', bill.id);
     // Payments made specifically for this bill stay as plain payments, so money already sent isn't lost.
@@ -121,7 +147,7 @@ r.post('/bills/:id/pay-share', async (req, res) => {
     note: `Share of ${bill.title}`,
     method: req.body.method,
     billId: bill.id,
-    date: todayIso(),
+    date: req.body.date || todayIso(), // the app sends the phone's own date, so evening payments aren't dated tomorrow
   });
   res.status(201).json({ payment, bill: await getBill(hid(req), bill.id) });
 });
@@ -158,6 +184,7 @@ async function recordPayment(req, p) {
   if (p.amountCents > 100_000_000) throw new ValidationError('Amount is unrealistically large');
   const method = METHODS.includes(p.method) ? p.method : 'other';
   if (p.date && !isIsoDate(p.date)) throw new ValidationError('Invalid date');
+  if (p.date && (Number(p.date.slice(0, 4)) < 2000 || Number(p.date.slice(0, 4)) > new Date().getUTCFullYear() + 5)) throw new ValidationError(`Check the date: ${p.date.slice(0, 4)} looks like a typo`);
   const date = p.date || todayIso();
   const row = await q.get(
     `INSERT INTO payments (household_id, from_user, to_user, amount_cents, note, method, bill_id, date, created_by)
@@ -211,6 +238,10 @@ r.delete('/payments/:id', async (req, res) => {
   if (!involved && !(await isAdmin(hid(req), req.user.id))) {
     return res.status(403).json({ error: 'Only the two people in this payment, whoever recorded it, or a house admin can remove it.' });
   }
+  if (!(await isMember(hid(req), p.from_user)) || !(await isMember(hid(req), p.to_user))) {
+    const gone = (await isMember(hid(req), p.from_user)) ? p.to_user : p.from_user;
+    throw new ValidationError(`${await nameOf(gone)} moved out after settling up, so this payment can't be removed: it would change what they owed.`);
+  }
   await q.run('UPDATE payments SET deleted_at = now_iso() WHERE id = ?', p.id);
   const from = await nameOf(p.from_user);
   const to = await nameOf(p.to_user);
@@ -240,6 +271,9 @@ r.get('/ledger', async (req, res) => {
   const perspective = req.query.as ? Number(req.query.as) : req.user.id;
   if (!(await isMember(hid(req), perspective))) return res.status(404).json({ error: 'Not a household member' });
   const withId = req.query.with ? Number(req.query.with) : null;
+  // Someone who moved out still has a ledger with you, so only check that it's a real person from this house.
+  if (withId != null && !(await q.get('SELECT 1 AS ok FROM household_members WHERE user_id = ? AND household_id = ?', Number.isInteger(withId) ? withId : 0, hid(req))))
+    return res.status(404).json({ error: 'Not a household member' });
   const from = req.query.from ? String(req.query.from) : null;
   const to = req.query.to ? String(req.query.to) : null;
   if ((from && !isIsoDate(from)) || (to && !isIsoDate(to))) throw new ValidationError('Dates must look like 2026-10-01');
@@ -252,6 +286,13 @@ r.post('/nudge', async (req, res) => {
   if (!(await isMember(hid(req), target)) || target === req.user.id) throw new ValidationError('Pick a roommate');
   const bal = (await balancesFor(hid(req), req.user.id)).people.find((p) => p.user.id === target);
   if (!bal || bal.balanceCents <= 0) throw new ValidationError("They don't owe you anything right now");
+  // One reminder a day is plenty: tapping "Remind" five times shouldn't send five alerts (and emails).
+  const recent = await q.get(
+    `SELECT 1 AS ok FROM notifications WHERE user_id = ? AND household_id = ? AND type = 'reminder' AND title LIKE ?
+        AND created_at >= to_char((now() - interval '20 hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+    target, hid(req), `Reminder: you owe ${req.user.name.replace(/[%_\\]/g, (c) => `\\${c}`)} %`
+  );
+  if (recent) return res.status(429).json({ error: `You already reminded ${bal.user.name} today. Give them a day to pay you back.` });
   await notify([target], {
     type: 'reminder',
     title: `Reminder: you owe ${req.user.name} ${fmt(bal.balanceCents)}`,

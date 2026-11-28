@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { q } from '../db.js';
 import { requireHousehold } from '../auth.js';
-import { fmt, dollarsToCents, ValidationError } from '../money.js';
+import { fmt, ValidationError, computeShares } from '../money.js';
 import { notify, logActivity } from '../notify.js';
 import { notCreator } from './money.js';
 
@@ -13,13 +13,21 @@ const hid = (req) => req.user.household_id;
 
 const ymOf = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 
-/** Every month from `startYm` to this month, inclusive (capped at 60). */
-function monthsFrom(startYm) {
+/** "This month" as the person's phone sees it (?now=YYYY-MM), so it doesn't flip early on UTC's clock. */
+const nowYm = (req) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.now)) ? String(req.query.now) : ymOf(new Date()));
+
+/** The last month to show: this month, or later if someone has already added next month's bills (e.g. rent). */
+async function lastYm(h, now) {
+  const last = await q.get('SELECT MAX(date) AS d FROM bills WHERE household_id = ? AND deleted_at IS NULL', h);
+  const ym = last?.d ? last.d.slice(0, 7) : now;
+  return ym > now ? ym : now;
+}
+
+/** Every month from `startYm` to `end`, inclusive (the most recent 60 at most). */
+function monthsFrom(startYm, end) {
   const out = [];
-  const now = new Date();
-  const end = ymOf(now);
   let [y, m] = startYm.split('-').map(Number);
-  while (out.length < 60) {
+  while (out.length < 1200) {
     const ym = `${y}-${String(m).padStart(2, '0')}`;
     out.push(ym);
     if (ym >= end) break;
@@ -38,20 +46,20 @@ r.get('/stats', requireHousehold, async (req, res) => {
   const range = ['3', '6', '12', 'all'].includes(String(req.query.range)) ? String(req.query.range) : '6';
 
   // Never start before the house's first bill: months before it would just be empty bars dragging the averages down.
+  const now = nowYm(req);
   const first = await q.get('SELECT MIN(date) AS d FROM bills WHERE household_id = ? AND deleted_at IS NULL', h);
-  const firstYm = first?.d ? first.d.slice(0, 7) : ymOf(new Date());
+  const firstYm = first?.d ? first.d.slice(0, 7) : now;
   let startYm;
   if (range === 'all') {
     startYm = firstYm;
   } else {
-    const d = new Date();
-    d.setUTCDate(1);
-    d.setUTCMonth(d.getUTCMonth() - (Number(range) - 1));
-    startYm = ymOf(d);
+    const [ny, nm] = now.split('-').map(Number);
+    startYm = ymOf(new Date(Date.UTC(ny, nm - Number(range), 1)));
     if (startYm < firstYm) startYm = firstYm;
   }
+  if (startYm > now) startYm = now;
   const since = `${startYm}-01`;
-  const months = monthsFrom(startYm);
+  const months = monthsFrom(startYm, await lastYm(h, now));
 
   const monthlyRows = await q.all(
     `SELECT substr(b.date, 1, 7) AS ym,
@@ -122,25 +130,23 @@ r.get('/stats', requireHousehold, async (req, res) => {
     const t = JSON.parse(rb.template);
     const factor = rb.frequency === 'weekly' ? 52 / 12 : 1;
     recurringMonthlyCents += Math.round((t.amountCents || 0) * factor);
-    const n = (t.participants || []).length || 1;
-    if ((t.participants || []).some((p) => Number(p.userId) === me)) {
-      // Approximation for the summary line: equal split unless amounts/percent/shares say otherwise.
-      const mine = (t.participants || []).find((p) => Number(p.userId) === me);
-      let cents = (t.amountCents || 0) / n;
-      if (t.splitType === 'exact' && mine.amount != null) cents = dollarsToCents(Number(mine.amount));
-      if (t.splitType === 'percent' && mine.percent != null) cents = ((t.amountCents || 0) * Number(mine.percent)) / 100;
-      if (t.splitType === 'shares') {
-        const total = (t.participants || []).reduce((a, p) => a + (Number(p.shares) || 0), 0) || 1;
-        cents = ((t.amountCents || 0) * (Number(mine.shares) || 0)) / total;
-      }
-      recurringMyMonthlyCents += Math.round(cents * factor);
+    // Your share is worked out exactly the way the bill itself will be, so it matches to the cent.
+    let mine = 0;
+    try {
+      const parts = (t.participants || []).map((p) => ({ ...p, userId: Number(p.userId) }));
+      mine = computeShares(t.splitType || 'equal', t.amountCents || 0, parts).find((x) => x.userId === me)?.shareCents || 0;
+    } catch {
+      mine = 0; // a template that can no longer split (it will be paused when it next runs)
     }
+    recurringMyMonthlyCents += Math.round(mine * factor);
   }
 
   const houseTotal = monthly.reduce((a, m) => a + m.houseCents, 0);
   const myTotal = monthly.reduce((a, m) => a + m.myShareCents, 0);
-  const cur = monthly.at(-1);
-  const prev = monthly.at(-2);
+  // "This month" is the real current month, even when next month's bills are already in.
+  const curIdx = monthly.findIndex((m) => m.month === now);
+  const cur = monthly[curIdx];
+  const prev = curIdx > 0 ? monthly[curIdx - 1] : undefined;
   res.json({
     range,
     months: monthly,
@@ -166,9 +172,11 @@ r.get('/stats', requireHousehold, async (req, res) => {
 r.get('/stats/month', requireHousehold, async (req, res) => {
   const h = hid(req);
   const me = req.user.id;
+  const now = nowYm(req);
   const first = await q.get('SELECT MIN(date) AS d FROM bills WHERE household_id = ? AND deleted_at IS NULL', h);
-  const available = first?.d ? monthsFrom(first.d.slice(0, 7)) : [ymOf(new Date())]; // oldest first, up to this month
-  const asked = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month)) ? String(req.query.month) : ymOf(new Date());
+  // Oldest first, up to this month (or later, if next month's bills are already in).
+  const available = first?.d ? monthsFrom(first.d.slice(0, 7) < now ? first.d.slice(0, 7) : now, await lastYm(h, now)) : [now];
+  const asked = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month)) ? String(req.query.month) : now;
   const ym = asked;
   const idx = available.indexOf(ym);
   const prevYm = idx > 0 ? available[idx - 1] : null;
@@ -309,7 +317,12 @@ r.get('/bills-deleted', requireHousehold, async (req, res) => {
 });
 
 r.post('/bills/:id/restore', requireHousehold, async (req, res) => {
-  const bill = await q.get('SELECT * FROM bills WHERE id = ? AND household_id = ? AND deleted_at IS NOT NULL', Number(req.params.id) || 0, hid(req));
+  // Same 90-day window as the recently deleted list.
+  const bill = await q.get(
+    `SELECT * FROM bills WHERE id = ? AND household_id = ? AND deleted_at IS NOT NULL
+        AND deleted_at >= to_char((now() - interval '90 days') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+    Number(req.params.id) || 0, hid(req)
+  );
   if (!bill) return res.status(404).json({ error: 'That bill is not in the recently deleted list' });
   if (await notCreator(req, res, bill.created_by, 'restore')) return;
   // Everyone on it must still live here, or the balances would point at someone who left.

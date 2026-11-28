@@ -2495,14 +2495,12 @@ table.ledger {
     grid-template-columns: 1fr;
     gap: 18px;
   }
+  /* Wrap onto a second line rather than scroll sideways: a hidden "Sign-in" or "Your data" is easy to miss. */
   .settings-nav {
     position: static;
     display: flex;
-    overflow-x: auto;
+    flex-wrap: wrap;
     gap: 6px;
-    margin: 0 calc(-1 * max(16px, env(safe-area-inset-left)));
-    padding: 0 max(16px, env(safe-area-inset-left)) 4px;
-    scrollbar-width: none;
   }
   .settings-nav button {
     flex: none;
@@ -2924,4 +2922,18 @@ table.ledger {
   display: grid;
   gap: 8px;
   line-height: 1.5;
+}
+
+/* Requests to join: long emails get cut off instead of running under the buttons, and on phones the
+   "Let in" / "Turn down" buttons get their own line with their words showing, not just a tick and a cross. */
+.join-request .row-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .join-request .member-actions {
+    grid-column: 2 / -1;
+    gap: 8px;
+  }
 }

@@ -48,10 +48,21 @@ export const CATEGORY_LABELS = {
 
 export const METHOD_LABELS = { etransfer: 'e-Transfer', cash: 'Cash', cheque: 'Cheque', bankdraft: 'Bank draft', card: 'Card', paypal: 'PayPal', other: 'Other' };
 
+/**
+ * Clean up a typed amount. Quebec-style "12,50" means $12.50 (not $1,250), and so do "1 234,56" and "1.234,56";
+ * "1,250" (three digits after the comma) is still one thousand two hundred fifty.
+ */
+export function amountText(str) {
+  let s = String(str).replace(/[$\s ]/g, '');
+  if (/^-?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');
+  return s.replace(/,/g, '');
+}
+
 /** Parse a dollar string to cents, or null if invalid. */
 export function parseCents(str) {
   if (str === '' || str == null) return null;
-  const n = Number(String(str).replace(/[$,\s]/g, ''));
+  const n = Number(amountText(str));
   if (!Number.isFinite(n)) return null;
   // Trim float drift first: 1.005 * 100 is 100.49999999999999, which would round down to 100.
   return Math.round(Number((n * 100).toPrecision(12)));

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { q } from '../db.js';
-import { setSession, clearSession, publicUser, requireUser, requireHousehold } from '../auth.js';
+import { setSession, clearSession, publicUser, requireUser, requireHousehold, endOtherSessions } from '../auth.js';
 import { balancesFor } from '../balances.js';
 import { notify, logActivity, emailEnabled } from '../notify.js';
 
@@ -35,6 +35,7 @@ r.post('/auth/register', async (req, res) => {
   if (!emailRe.test(email)) return res.status(400).json({ error: 'Enter a valid email' });
   if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
   if (await q.get('SELECT id FROM users WHERE email = ?', email)) return res.status(409).json({ error: 'An account with that email already exists' });
+  if (req.body.inviteCode && !(await houseForCode(req.body.inviteCode))) return res.status(400).json({ error: inviteMiss });
 
   const hash = await bcrypt.hash(password, 10);
   const { n } = await q.get('SELECT COUNT(*)::int AS n FROM users');
@@ -94,6 +95,12 @@ r.patch('/me', requireUser, async (req, res) => {
   // Where roommates should send money (Interac e-Transfer email or phone). Shown to housemates only.
   const etransfer = req.body.etransfer != null ? String(req.body.etransfer).trim().slice(0, 120) : u.etransfer || '';
   await q.run('UPDATE users SET name=?, color=?, email_notifications=?, password_hash=?, etransfer=? WHERE id=?', name, color, emailNotifications, hash, etransfer, u.id);
+  if (hash !== u.password_hash) {
+    // New password: sign out every other device, and give this one a fresh session so it stays signed in.
+    await endOtherSessions(u.id);
+    const token = setSession(res, u.id);
+    return res.json({ user: publicUser(await getUser(u.id)), token });
+  }
   res.json({ user: publicUser(await getUser(u.id)) });
 });
 
@@ -114,6 +121,18 @@ r.post('/household/members/:id/remove', requireHousehold, async (req, res) => {
   }
   await q.run("UPDATE household_members SET left_at = now_iso(), role = 'member' WHERE user_id = ? AND household_id = ?", target.id, hid);
   const promoted = await ensureAdmin(hid);
+  // Nobody lives there any more, so nobody can answer requests to join: close them and say how to get in.
+  if (!(await q.get('SELECT 1 AS ok FROM household_members WHERE household_id = ? AND left_at IS NULL', hid))) {
+    const house = await q.get('SELECT name FROM households WHERE id = ?', hid);
+    const waiting = await q.all("UPDATE join_requests SET status = 'cancelled', decided_at = now_iso() WHERE household_id = ? AND status = 'pending' RETURNING user_id", hid);
+    if (waiting.length)
+      await notify(waiting.map((w) => w.user_id), {
+        type: 'member',
+        title: `Everyone has moved out of ${house.name}`,
+        body: 'There is nobody left to approve your request. Use the invite code again and you will go straight in.',
+        link: null,
+      });
+  }
   if (promoted) {
     const who = await q.get('SELECT name FROM users WHERE id = ?', promoted);
     await logActivity(hid, promoted, 'member.admin', `${who.name} is now the house admin`);
@@ -141,6 +160,7 @@ r.post('/household/members/:id/remove', requireHousehold, async (req, res) => {
     body: 'Their past bills stay in the ledger. Repeating bills that included them were stopped, so re-add those for the people still living there.',
     link: '/bills',
     householdId: hid,
+    formerToo: true, // the person just removed is told too
   });
   res.json({ ok: true, household: self ? null : await householdPayload(hid, req.user.id) });
 });
@@ -230,8 +250,14 @@ const activeAdmins = async (householdId) =>
  *  - neither: they joined straight away, which only happens when nobody lives there any more
  *    (no admin is left to approve, e.g. rejoining a house everyone else has moved out of)
  */
+// Codes are 8 characters of 0-9 and A-F. Forgive what people do when typing one from a text: spaces, dashes,
+// lowercase, and the letter O for a zero.
+export const cleanInviteCode = (code) => String(code).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0');
+export const houseForCode = (code) => q.get('SELECT * FROM households WHERE invite_code = ?', cleanInviteCode(code));
+export const inviteMiss = "That invite code doesn't match any house. Check it with whoever sent it, or leave it blank and join later.";
+
 export async function joinHousehold(user, code) {
-  const h = await q.get('SELECT * FROM households WHERE invite_code = ?', String(code).trim().toUpperCase());
+  const h = await houseForCode(code);
   if (!h) return null;
   const already = await q.get('SELECT 1 AS ok FROM household_members WHERE user_id = ? AND household_id = ? AND left_at IS NULL', user.id, h.id);
   if (already) return { ...h, already: true };
@@ -266,6 +292,8 @@ async function addMember(user, h, approverId = null) {
     user.id, h.id
   );
   await q.run('UPDATE users SET household_id = ? WHERE id = ?', h.id, user.id);
+  // They're in, so any request of theirs still waiting for this house is done with.
+  await q.run("UPDATE join_requests SET status = 'approved', decided_at = now_iso() WHERE user_id = ? AND household_id = ? AND status = 'pending'", user.id, h.id);
   await ensureAdmin(h.id); // e.g. rejoining a house everyone else has left
   await logActivity(h.id, user.id, 'member.joined', `${user.name} joined the house`);
   await notify(others, { type: 'member', title: `${user.name} joined ${h.name}`, body: 'You can now split bills with them.', link: '/', householdId: h.id });
@@ -305,6 +333,7 @@ async function decide(req, res, approve) {
   );
   if (!jr) return res.status(404).json({ error: 'That request is no longer waiting. Someone may have already answered it.' });
   const [h, who] = [await q.get('SELECT * FROM households WHERE id = ?', hid), await getUser(jr.user_id)];
+  await clearJoinAlerts(hid, who);
   if (approve) {
     await addMember(who, h, req.user.id);
     await notify([who.id], { type: 'member', title: `You're in ${h.name}`, body: `${req.user.name} approved your request to join.`, link: '/', householdId: hid });
@@ -316,14 +345,24 @@ async function decide(req, res, approve) {
 r.post('/household/requests/:id/approve', requireHousehold, (req, res) => decide(req, res, true));
 r.post('/household/requests/:id/reject', requireHousehold, (req, res) => decide(req, res, false));
 
+/** Once a request is answered (or taken back), the "X wants to join" alerts no longer need anyone: mark them read. */
+async function clearJoinAlerts(householdId, user) {
+  const h = await q.get('SELECT name FROM households WHERE id = ?', householdId);
+  await q.run(
+    "UPDATE notifications SET read_at = now_iso() WHERE household_id = ? AND type = 'member' AND title = ? AND read_at IS NULL",
+    householdId, `${user.name} wants to join ${h.name}`
+  );
+}
+
 /** Take back your own request to join. */
 r.delete('/join-requests/:id', requireUser, async (req, res) => {
   const id = Number(req.params.id);
-  const done = await q.run(
-    "UPDATE join_requests SET status = 'cancelled', decided_at = now_iso(), decided_by = ? WHERE id = ? AND user_id = ? AND status = 'pending'",
+  const done = await q.get(
+    "UPDATE join_requests SET status = 'cancelled', decided_at = now_iso(), decided_by = ? WHERE id = ? AND user_id = ? AND status = 'pending' RETURNING household_id",
     req.user.id, Number.isInteger(id) ? id : 0, req.user.id
   );
-  if (!done.affectedRows) return res.status(404).json({ error: 'That request is no longer waiting' });
+  if (!done) return res.status(404).json({ error: 'That request is no longer waiting' });
+  await clearJoinAlerts(done.household_id, req.user);
   res.json({ pendingJoins: await myPendingJoins(req.user.id) });
 });
 
