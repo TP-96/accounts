@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { q, tx } from '../db.js';
 import { requireHousehold } from '../auth.js';
 import { normalizeBill, createBill, updateBill, getBill, serializeBill, CATEGORIES } from '../bills.js';
-import { toCents, fmt, ValidationError } from '../money.js';
+import { toCents, fmt, ValidationError, isIsoDate } from '../money.js';
 import { notify, logActivity } from '../notify.js';
 import { balancesFor, householdNets, simplifyDebts, ledgerFor } from '../balances.js';
 import { advanceDate, runRecurringThrottled } from '../recurring.js';
@@ -134,7 +134,15 @@ r.get('/recurring', async (req, res) => {
 });
 
 r.delete('/recurring/:id', async (req, res) => {
-  await q.run('UPDATE recurring_bills SET active = 0 WHERE id = ? AND household_id = ?', Number(req.params.id), hid(req));
+  const id = Number(req.params.id);
+  const rec = Number.isInteger(id) && (await q.get('SELECT * FROM recurring_bills WHERE id = ? AND household_id = ? AND active = 1', id, hid(req)));
+  if (!rec) return res.status(404).json({ error: 'That repeating bill is not running' });
+  // Same rule as editing a bill: whoever set it up, or a house admin.
+  if (rec.created_by !== req.user.id && !(await isAdmin(hid(req), req.user.id))) {
+    const who = await nameOf(rec.created_by);
+    return res.status(403).json({ error: `Only ${who} (who set it up) or a house admin can stop this repeating bill.` });
+  }
+  await q.run('UPDATE recurring_bills SET active = 0 WHERE id = ?', rec.id);
   res.json({ ok: true });
 });
 
@@ -149,7 +157,8 @@ async function recordPayment(req, p) {
   if (!Number.isInteger(p.amountCents) || p.amountCents <= 0) throw new ValidationError('Amount must be more than $0');
   if (p.amountCents > 100_000_000) throw new ValidationError('Amount is unrealistically large');
   const method = METHODS.includes(p.method) ? p.method : 'other';
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : todayIso();
+  if (p.date && !isIsoDate(p.date)) throw new ValidationError('Invalid date');
+  const date = p.date || todayIso();
   const row = await q.get(
     `INSERT INTO payments (household_id, from_user, to_user, amount_cents, note, method, bill_id, date, created_by)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,

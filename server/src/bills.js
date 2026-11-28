@@ -1,9 +1,8 @@
 import { q, tx } from './db.js';
-import { computeShares, toCents, fmt, ValidationError } from './money.js';
+import { computeShares, toCents, fmt, ValidationError, isIsoDate } from './money.js';
 import { notify, logActivity } from './notify.js';
 
 export const CATEGORIES = ['rent', 'utilities', 'internet', 'groceries', 'household', 'food', 'transport', 'entertainment', 'other'];
-const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 
 /** Validate raw input and return a normalized bill (cents + shares). */
 export async function normalizeBill(householdId, input) {
@@ -16,7 +15,7 @@ export async function normalizeBill(householdId, input) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) throw new ValidationError('Amount must be more than $0');
   if (amountCents > 100_000_000) throw new ValidationError('Amount is unrealistically large');
   const date = input.date || new Date().toISOString().slice(0, 10);
-  if (!isDate(date)) throw new ValidationError('Invalid date');
+  if (!isIsoDate(date)) throw new ValidationError('Invalid date');
 
   const memberIds = new Set((await q.all('SELECT id FROM active_members WHERE household_id = ?', householdId)).map((u) => u.id));
   const paidBy = Number(input.paidBy);

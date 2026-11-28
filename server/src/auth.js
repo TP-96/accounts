@@ -65,7 +65,8 @@ export async function loadUser(req, _res, next) {
   req.user = null;
   const header = req.headers.authorization || '';
   const bearer = header.startsWith('Bearer ') ? header.slice(7) : null;
-  const download = typeof req.query?.dl === 'string' ? req.query.dl : null;
+  // A download link only opens the export itself, never the rest of the API.
+  const download = typeof req.query?.dl === 'string' && req.path === '/export.xlsx' ? req.query.dl : null;
   const token = bearer || req.cookies?.[COOKIE];
   try {
     let uid = null;
