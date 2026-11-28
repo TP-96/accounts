@@ -250,7 +250,10 @@ const activeAdmins = async (householdId) =>
  *  - neither: they joined straight away, which only happens when nobody lives there any more
  *    (no admin is left to approve, e.g. rejoining a house everyone else has moved out of)
  */
-export const houseForCode = (code) => q.get('SELECT * FROM households WHERE invite_code = ?', String(code).trim().toUpperCase());
+// Codes are 8 characters of 0-9 and A-F. Forgive what people do when typing one from a text: spaces, dashes,
+// lowercase, and the letter O for a zero.
+export const cleanInviteCode = (code) => String(code).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0');
+export const houseForCode = (code) => q.get('SELECT * FROM households WHERE invite_code = ?', cleanInviteCode(code));
 export const inviteMiss = "That invite code doesn't match any house. Check it with whoever sent it, or leave it blank and join later.";
 
 export async function joinHousehold(user, code) {

@@ -19,6 +19,9 @@ const SPLITS = [
   ['shares', 'Shares'],
 ];
 
+/** A typed percent or share count; "33,3" (decimal comma) counts as 33.3 rather than nothing. */
+const num = (v) => Number(String(v ?? '').trim().replace(',', '.'));
+
 /** Split cents in proportion to weights; leftover cents go to the biggest fractions (as on the server). */
 function largestRemainder(totalCents, rows, weights) {
   const sum = weights.reduce((a, b) => a + b, 0);
@@ -63,13 +66,13 @@ function preview(splitType, totalCents, rows) {
   }
   if (splitType === 'shares') {
     // Mirrors the server's largest-remainder split so the preview matches to the cent.
-    const units = on.map((r) => Math.max(0, Number(r.value) || 0));
+    const units = on.map((r) => Math.max(0, num(r.value) || 0));
     const sum = units.reduce((a, b) => a + b, 0);
     if (sum <= 0) return { shares: {}, ok: false, msg: 'Give at least one person a share' };
     const shares = largestRemainder(totalCents, on, units);
     return { shares, ok: true, msg: `${sum} ${sum === 1 ? 'share' : 'shares'} in total, ${money(Math.round(totalCents / sum))} per share` };
   }
-  const pcts = on.map((r) => Math.max(0, Number(r.value) || 0));
+  const pcts = on.map((r) => Math.max(0, num(r.value) || 0));
   const pctSum = pcts.reduce((a, b) => a + b, 0);
   const left = Math.round((100 - pctSum) * 100) / 100;
   // Same largest-remainder rounding as the server, so the preview matches to the cent.
@@ -187,7 +190,7 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
       participants: rows
         .filter((r) => r.on)
         .map((r) =>
-          splitType === 'exact' ? { userId: r.userId, amount: r.value || '0' } : splitType === 'percent' ? { userId: r.userId, percent: Number(r.value) || 0 } : splitType === 'shares' ? { userId: r.userId, shares: Number(r.value) || 0 } : { userId: r.userId }
+          splitType === 'exact' ? { userId: r.userId, amount: r.value || '0' } : splitType === 'percent' ? { userId: r.userId, percent: num(r.value) || 0 } : splitType === 'shares' ? { userId: r.userId, shares: num(r.value) || 0 } : { userId: r.userId }
         ),
     };
     try {
@@ -295,11 +298,11 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
                   )}
                   {r.on && splitType === 'shares' && (
                     <div className="share-input units-input">
-                      <button type="button" className="btn btn-sm icon-btn" aria-label={`One fewer share for ${m.name}`} onClick={() => setRow(m.id, { value: String(Math.max(0, (Number(r.value) || 0) - 1)) })}>
+                      <button type="button" className="btn btn-sm icon-btn" aria-label={`One fewer share for ${m.name}`} onClick={() => setRow(m.id, { value: String(Math.max(0, (num(r.value) || 0) - 1)) })}>
                         −
                       </button>
                       <input className="input" inputMode="decimal" value={r.value} onChange={(e) => setRow(m.id, { value: e.target.value })} aria-label={`${m.name}'s shares`} />
-                      <button type="button" className="btn btn-sm icon-btn" aria-label={`One more share for ${m.name}`} onClick={() => setRow(m.id, { value: String((Number(r.value) || 0) + 1) })}>
+                      <button type="button" className="btn btn-sm icon-btn" aria-label={`One more share for ${m.name}`} onClick={() => setRow(m.id, { value: String((num(r.value) || 0) + 1) })}>
                         +
                       </button>
                     </div>
