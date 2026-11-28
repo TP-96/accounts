@@ -31,7 +31,7 @@ Bill splitting for roommates, a less janky Splitwise: unlimited bills, no ads, n
   - balances update instantly
   - a bill shows who has paid back their share, however they paid (on the bill, "Pay back" on Home, or a recorded payment)
 - **Balances:** a statement showing what you owe each roommate and what each owes you, with the total underlined.
-- **Themes:** five colour palettes (Ledger green, Harbour blue, Plum, Ember, Graphite), each with light and dark versions.
+- **Themes:** five colour palettes (Plain, the default, plus Harbour blue, Plum, Ember and Graphite), each with light and dark versions.
 - **Bill ownership and admins:** only the person who added a bill, or a house admin, can edit, delete or restore it. Admins also manage roommates and house settings; a house always keeps at least one admin.
 - **Several houses:** belong to more than one house or group, switch from the top bar. Each has its own colour, bills, balances and alerts.
 - **Stats:** an Overview tab and a Month tab (pick any month)

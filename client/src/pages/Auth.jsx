@@ -111,16 +111,16 @@ export default function Auth() {
         <div className="sample" aria-hidden="true">
           <div className="sample-head">Maya's statement</div>
           <div className="sample-row">
-            <span>Jon owes you</span>
+            <span>Sterling owes you</span>
             <span className="owed">$24.45</span>
           </div>
           <div className="sample-row">
-            <span>You owe Sam</span>
+            <span>You owe Tim</span>
             <span className="owe">$7.72</span>
           </div>
           <div className="sample-row">
-            <span>Hydro, October</span>
-            <span>$134.62</span>
+            <span>New dishwasher</span>
+            <span>$649.99</span>
           </div>
           <div className="sample-row total">
             <span>Overall, you're owed</span>
