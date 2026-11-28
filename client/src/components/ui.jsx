@@ -34,7 +34,13 @@ export function CategoryTag({ category }) {
 
 export function Modal({ title, onClose, children, footer, labelledBy = 'modal-title' }) {
   const ref = useRef(null);
+  // Keep the latest onClose without re-running the setup below. Callers pass a new function on every render,
+  // and re-running it moved the cursor back to the first field whenever anything else on the page updated
+  // (a roommate's new bill arriving, a toast), so typing landed in the wrong box.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
+    const onClose = () => closeRef.current();
     const prev = document.activeElement;
     const el = ref.current;
     el?.querySelector('input:not([type=checkbox]):not([hidden]), select, textarea')?.focus({ preventScroll: true });
@@ -59,7 +65,7 @@ export function Modal({ title, onClose, children, footer, labelledBy = 'modal-ti
       document.body.style.overflow = '';
       prev?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
