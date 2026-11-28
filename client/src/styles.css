@@ -2784,3 +2784,91 @@ table.ledger {
     flex-basis: 100%;
   }
 }
+
+/* ---------- Phones: navigation, tap targets and tighter rows ---------- */
+@media (max-width: 860px) {
+  /* One column per tab, however many tabs there are, so the bar never leaves an empty slot. */
+  .tabbar {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .tabbar a {
+    min-height: 52px;
+    justify-content: center;
+    padding: 7px 2px 5px;
+    text-align: center;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 860px) and (pointer: coarse) {
+  /* Fingers need about 44px; keep small buttons small to look at but easy to hit. */
+  .topbar-end .btn-sm,
+  .topbar-end .bell,
+  .account-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .account-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .btn-sm {
+    min-height: 40px;
+  }
+  .segmented button,
+  .range-picker button,
+  .pair-tab {
+    min-height: 44px;
+  }
+  .settings-nav button {
+    min-height: 40px;
+  }
+  .swatch {
+    width: 40px;
+    height: 40px;
+  }
+  /* Text-style buttons get a taller hit area without moving anything around them. */
+  .btn-link {
+    padding-block: 10px;
+    margin-block: -10px;
+  }
+}
+@media (max-width: 640px) {
+  /* Narrower date column so bill names stop wrapping on phones. */
+  .row {
+    grid-template-columns: 50px minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+  .row.no-date {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .row.with-avatar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .row-end {
+    gap: 4px;
+  }
+  /* Roommate filter on the ledger scrolls sideways instead of wrapping onto a second line. */
+  .pair-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: calc(-1 * max(16px, env(safe-area-inset-left)));
+    padding-inline: max(16px, env(safe-area-inset-left));
+  }
+  .pair-tabs::-webkit-scrollbar,
+  .settings-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .pair-tab {
+    flex: none;
+    white-space: nowrap;
+    padding-inline: 12px;
+  }
+  /* The bills search gets its own line; filters sit together below it. */
+  .toolbar .grow {
+    flex-basis: 100%;
+  }
+}
