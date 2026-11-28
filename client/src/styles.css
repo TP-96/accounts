@@ -2786,3 +2786,54 @@ table.ledger {
     flex-basis: 100%;
   }
 }
+
+/* ---------- Ledger date range ---------- */
+.date-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.date-range .field {
+  flex: 0 1 190px;
+}
+.date-range .input {
+  min-height: 44px;
+}
+.date-range-actions .btn {
+  min-height: 44px;
+}
+/* iOS shows an empty date input with no height and centred text; keep it aligned like the others. */
+.date-range .input::-webkit-date-and-time-value {
+  text-align: left;
+}
+.ledger tr.opening td {
+  color: var(--ink-2);
+  font-style: italic;
+}
+.foot-asof {
+  font-weight: 500;
+  font-size: 0.82rem;
+}
+@media (max-width: 640px) {
+  /* Phones: From and To side by side, the button full width under them. */
+  .date-range {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .date-range .input {
+    font-size: 16px; /* 16px or more stops iOS zooming in on tap */
+    padding: 0 10px;
+  }
+  .date-range-actions {
+    grid-column: 1 / -1;
+  }
+  .date-range-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
