@@ -45,9 +45,13 @@ export default function Bills() {
   };
 
   const stopRecurring = async (r) => {
-    await api.del(`/recurring/${r.id}`);
-    toast(`"${r.template.title}" will no longer repeat`);
-    bump();
+    try {
+      await api.del(`/recurring/${r.id}`);
+      toast(`"${r.template.title}" will no longer repeat`);
+      bump();
+    } catch (e) {
+      toast(e.message);
+    }
   };
 
   return (
