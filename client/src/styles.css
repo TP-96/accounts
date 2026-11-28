@@ -298,7 +298,8 @@ textarea {
   }
   .tabbar {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    /* The fourth tab, "Shopping list", gets extra room so its label stays on one line. */
+    grid-template-columns: 1fr 1fr 1fr 1.4fr 1fr;
     position: fixed;
     inset: auto 0 0 0;
     z-index: 30;
@@ -307,6 +308,7 @@ textarea {
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
   }
   .tabbar a {
+    white-space: nowrap;
     display: flex;
     flex-direction: column;
     align-items: center;
