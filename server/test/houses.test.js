@@ -202,7 +202,7 @@ test('house admins: creator is admin, can fix any bill and remove people; admin 
   assert.equal((await cy.post(`/household/members/${C.id}/remove`)).status, 200);
 });
 
-test('payments: only the two people involved, or an admin, can record or remove one', async () => {
+test('payments: the payer is always whoever records it; removal is limited to those involved or an admin', async () => {
   const ann = client(), bo = client(), cy = client();
   const A = await signUp(ann, 'Pam');
   const house = (await ann.post('/household', { name: 'Payment rules house' })).data.household;
@@ -211,16 +211,28 @@ test('payments: only the two people involved, or an admin, can record or remove 
   await bo.post('/household/join', { code: house.inviteCode });
   await cy.post('/household/join', { code: house.inviteCode });
 
-  // Cy (a member) can't invent a payment between Bo and Ann.
-  assert.equal((await cy.post('/payments', { fromUser: B.id, toUser: A.id, amount: '10' })).status, 403);
-  // Bo records one he made; Cy can't remove it, Ann (the recipient) can.
+  // Cy tries to say Bo paid Ann: the server ignores fromUser and records Cy as the payer.
+  const forged = (await cy.post('/payments', { fromUser: B.id, toUser: A.id, amount: '10' })).data.payment;
+  let list = (await ann.get('/payments')).data.payments;
+  assert.equal(list.find((p) => p.id === forged.id).fromUser, C.id);
+  // Even an admin can't record a payment on someone else's behalf.
+  const adminTry = (await ann.post('/payments', { fromUser: C.id, toUser: B.id, amount: '5' })).data.payment;
+  assert.equal((await ann.get('/payments')).data.payments.find((p) => p.id === adminTry.id).fromUser, A.id);
+  // You can't pay yourself.
+  assert.equal((await bo.post('/payments', { toUser: B.id, amount: '5' })).status, 400);
+
+  // Bo pays Ann. Cy (not involved) can't remove it; Ann (the recipient) can.
   const p1 = (await bo.post('/payments', { toUser: A.id, amount: '10' })).data.payment;
   assert.equal((await cy.del(`/payments/${p1.id}`)).status, 403);
   assert.equal((await ann.del(`/payments/${p1.id}`)).status, 200);
-  // Bo records "Cy paid me": allowed, since Bo received it. Ann (admin, not involved) can remove it.
-  const p2 = (await bo.post('/payments', { fromUser: C.id, toUser: B.id, amount: '5' })).data.payment;
-  assert.ok(p2.id);
+  // An admin can still remove a payment they're not part of.
+  const p2 = (await cy.post('/payments', { toUser: B.id, amount: '5' })).data.payment;
   assert.equal((await ann.del(`/payments/${p2.id}`)).status, 200);
-  // An admin can record a payment between two other people.
-  assert.equal((await ann.post('/payments', { fromUser: C.id, toUser: B.id, amount: '5' })).status, 201);
+
+  // On a bill, you can only mark your own share as paid.
+  const bill = (await bo.post('/bills', { title: 'Snacks', amount: '30', paidBy: B.id, splitType: 'equal', participants: [{ userId: A.id }, { userId: B.id }, { userId: C.id }] })).data.bill;
+  await bo.post(`/bills/${bill.id}/pay-share`, { userId: C.id }); // Bo can't mark Cy's share; this targets Bo, the payer
+  const after = (await cy.get(`/bills/${bill.id}`)).data.bill;
+  assert.equal(after.shares.find((s) => s.userId === C.id).paidCents, 0);
+  assert.equal((await cy.post(`/bills/${bill.id}/pay-share`)).status, 201);
 });

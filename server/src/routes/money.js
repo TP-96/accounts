@@ -108,7 +108,7 @@ r.delete('/bills/:id', async (req, res) => {
 r.post('/bills/:id/pay-share', async (req, res) => {
   const bill = await getBill(hid(req), Number(req.params.id));
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
-  const userId = req.body.userId ? Number(req.body.userId) : req.user.id;
+  const userId = req.user.id; // you can only mark your own share as paid
   const share = bill.shares.find((s) => s.userId === userId);
   if (!share) throw new ValidationError('That person is not on this bill');
   if (userId === bill.paidBy) throw new ValidationError('The payer already covered their own share');
@@ -146,10 +146,6 @@ async function recordPayment(req, p) {
   const h = hid(req);
   if (!(await isMember(h, p.fromUser)) || !(await isMember(h, p.toUser))) throw new ValidationError('Both people must be in the household');
   if (p.fromUser === p.toUser) throw new ValidationError('Pick two different people');
-  // You can record money you sent or received; only an admin can record a payment between two other people.
-  if (![p.fromUser, p.toUser].includes(req.user.id) && !(await isAdmin(h, req.user.id))) {
-    throw Object.assign(new Error('You can only record payments you made or received. Ask a house admin to record this one.'), { status: 403 });
-  }
   if (!Number.isInteger(p.amountCents) || p.amountCents <= 0) throw new ValidationError('Amount must be more than $0');
   if (p.amountCents > 100_000_000) throw new ValidationError('Amount is unrealistically large');
   const method = METHODS.includes(p.method) ? p.method : 'other';
@@ -187,7 +183,7 @@ r.get('/payments', async (req, res) => {
 
 r.post('/payments', async (req, res) => {
   const payment = await recordPayment(req, {
-    fromUser: Number(req.body.fromUser || req.user.id),
+    fromUser: req.user.id, // the payer is always whoever is signed in; they only choose who they paid
     toUser: Number(req.body.toUser),
     amountCents: req.body.amountCents != null ? Number(req.body.amountCents) : toCents(req.body.amount),
     note: req.body.note,

@@ -7,8 +7,8 @@ import { Modal, ErrorNote } from './ui.jsx';
 export default function PaymentForm({ initial = {}, onClose }) {
   const { user, household, toast, bump } = useSession();
   const members = household.members;
-  const firstOther = members.find((m) => m.id !== user.id)?.id;
-  const [fromUser, setFrom] = useState(initial.fromUser || user.id);
+  const others = members.filter((m) => m.id !== user.id);
+  const firstOther = others[0]?.id;
   const [toUser, setTo] = useState(initial.toUser || firstOther);
   const [amount, setAmount] = useState(initial.amountCents ? (initial.amountCents / 100).toFixed(2) : '');
   const [method, setMethod] = useState('etransfer');
@@ -23,11 +23,11 @@ export default function PaymentForm({ initial = {}, onClose }) {
     e.preventDefault();
     const cents = parseCents(amount);
     if (!cents || cents <= 0) return setError(new Error('Enter an amount more than $0'));
-    if (fromUser === toUser) return setError(new Error('Pick two different people'));
+    if (!toUser || toUser === user.id) return setError(new Error('Pick who you paid'));
     setSaving(true);
     try {
-      await api.post('/payments', { fromUser, toUser, amountCents: cents, method, date, note });
-      toast(`Recorded: ${name(fromUser)} paid ${toUser === user.id ? 'you' : name(toUser)} ${money(cents)}`);
+      await api.post('/payments', { toUser, amountCents: cents, method, date, note });
+      toast(`Recorded: you paid ${name(toUser)} ${money(cents)}`);
       bump();
       onClose();
     } catch (err) {
@@ -52,8 +52,8 @@ export default function PaymentForm({ initial = {}, onClose }) {
       }
     >
       <form id="pay-form" className="form-grid" onSubmit={submit} noValidate>
-        <p className="muted">Log money that's already changed hands — e-Transfer, cash, whatever. Balances update right away.</p>
-        {fromUser === user.id && toUser !== user.id && (() => {
+        <p className="muted">Log money you've already sent — e-Transfer, cash, whatever. Balances update right away. If someone paid you, they record it themselves.</p>
+        {toUser && (() => {
           const to = members.find((m) => m.id === toUser);
           if (!to) return null;
           return to.etransfer ? (
@@ -80,28 +80,16 @@ export default function PaymentForm({ initial = {}, onClose }) {
             <p className="faint">{to.name} hasn't added their e-Transfer details yet (Settings, "Where roommates should send money").</p>
           );
         })()}
-        <div className="row-2">
-          <label className="field">
-            <span>Who paid</span>
-            <select className="select" value={fromUser} onChange={(e) => setFrom(Number(e.target.value))}>
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.id === user.id ? `${m.name} (you)` : m.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Paid to</span>
-            <select className="select" value={toUser} onChange={(e) => setTo(Number(e.target.value))}>
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.id === user.id ? `${m.name} (you)` : m.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <label className="field">
+          <span>Who you paid</span>
+          <select className="select" value={toUser} onChange={(e) => setTo(Number(e.target.value))}>
+            {others.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="field">
           <span>Amount</span>
           <div className="input-money amount-hero">

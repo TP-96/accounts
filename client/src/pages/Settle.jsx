@@ -57,13 +57,8 @@ export default function Settle() {
                   </span>
                   <span className="row-end">
                     {b < 0 && (
-                      <button className="btn btn-sm btn-primary" onClick={() => actions.recordPayment({ fromUser: user.id, toUser: u.id, amountCents: -b })}>
+                      <button className="btn btn-sm btn-primary" onClick={() => actions.recordPayment({ toUser: u.id, amountCents: -b })}>
                         I paid {money(b)}
-                      </button>
-                    )}
-                    {b > 0 && (
-                      <button className="btn btn-sm" onClick={() => actions.recordPayment({ fromUser: u.id, toUser: user.id, amountCents: b })}>
-                        They paid me
                       </button>
                     )}
                   </span>
@@ -112,7 +107,7 @@ export default function Settle() {
             <h2>Simplest way to clear everything</h2>
           </div>
           <p className="faint" style={{ marginBottom: 10 }}>
-            Instead of everyone paying everyone, these payments clear every balance in the house. Send each one (e-Transfer, cash), then tap Record.
+            Instead of everyone paying everyone, these payments clear every balance in the house. Send each one (e-Transfer, cash), then tap Record on the ones you sent.
           </p>
           {bal.simplified.length === 0 ? (
             <p className="muted">Everyone's settled up.</p>
@@ -124,9 +119,11 @@ export default function Settle() {
                 <ArrowRight size={16} className="plan-arrow" aria-label="pays" />
                 <strong>{name(p.to.id).replace(/^You$/, 'you')}</strong>
                 <span style={{ marginLeft: 'auto', fontWeight: 700 }}>{money(p.amountCents)}</span>
-                <button className="btn btn-sm" onClick={() => actions.recordPayment({ fromUser: p.from.id, toUser: p.to.id, amountCents: p.amountCents })}>
-                  Record
-                </button>
+                {p.from.id === user.id && (
+                  <button className="btn btn-sm" onClick={() => actions.recordPayment({ toUser: p.to.id, amountCents: p.amountCents })}>
+                    Record
+                  </button>
+                )}
               </div>
             ))
           )}
