@@ -8,7 +8,7 @@ import { setHouse } from '../lib/house.js';
 
 /** Join a house with its invite code, or start a new one. Used when you have no house yet, and to add another. */
 function JoinOrCreate({ onDone }) {
-  const { refresh } = useSession();
+  const { refresh, toast } = useSession();
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState(null);
@@ -20,6 +20,14 @@ function JoinOrCreate({ onDone }) {
     setError(null);
     try {
       const res = await fn();
+      if (res?.pending) {
+        // Joining waits for one of the house's admins to let you in.
+        toast(`Asked to join ${res.house.name}. An admin there needs to approve you.`);
+        setCode('');
+        setBusy(false);
+        await refresh();
+        return;
+      }
       if (res?.household?.id) setHouse(res.household.id); // switch to the house you just made or joined
       await refresh();
       onDone?.();
@@ -31,6 +39,7 @@ function JoinOrCreate({ onDone }) {
 
   return (
     <>
+      <PendingJoins />
       <form className="sheet-box form-grid" onSubmit={run(() => api.post('/household/join', { code }))}>
         <h2>Joining roommates who already use Hearth?</h2>
         <label className="field">
@@ -38,8 +47,9 @@ function JoinOrCreate({ onDone }) {
           <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="7F3A9C21" style={{ textTransform: 'uppercase', letterSpacing: '0.1em' }} />
         </label>
         <button className="btn btn-primary" style={{ justifySelf: 'start' }} disabled={busy || !code.trim()}>
-          Join house
+          Ask to join
         </button>
+        <p className="faint" style={{ margin: 0 }}>A house admin approves you before you can see or add anything.</p>
       </form>
 
       <div className="divider-text">
@@ -60,6 +70,41 @@ function JoinOrCreate({ onDone }) {
         <ErrorNote error={error} />
       </div>
     </>
+  );
+}
+
+/** Houses you've asked to join and are still waiting on, with a way to take the request back. */
+function PendingJoins() {
+  const { pendingJoins, refresh, toast } = useSession();
+  if (!pendingJoins?.length) return null;
+  const cancel = async (j) => {
+    try {
+      await api.del(`/join-requests/${j.id}`);
+      toast(`Request to join ${j.house.name} taken back`);
+    } catch (e) {
+      toast(e.message);
+    }
+    await refresh();
+  };
+  return (
+    <div className="sheet-box form-grid" style={{ marginBottom: 16 }}>
+      <h2>Waiting for an admin</h2>
+      <ul className="rows">
+        {pendingJoins.map((j) => (
+          <li key={j.id} className="row">
+            <span className="row-main">
+              <span className="row-title">{j.house.name}</span>
+              <span className="row-meta">You asked to join. You'll get a notification once an admin answers.</span>
+            </span>
+            <span className="row-end">
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => cancel(j)}>
+                Cancel
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -85,7 +130,7 @@ export default function Onboard() {
       </div>
       <h1>Hi {user.name}, let's set up your house</h1>
       <p className="muted" style={{ margin: '10px 0 28px' }}>
-        One person creates the house and shares the code. Everyone else joins with it.
+        One person creates the house and shares the code. Everyone else asks to join with it, and an admin lets them in.
       </p>
 
       <JoinOrCreate />

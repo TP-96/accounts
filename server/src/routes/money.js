@@ -4,7 +4,7 @@ import { requireHousehold } from '../auth.js';
 import { normalizeBill, createBill, updateBill, getBill, serializeBill, CATEGORIES } from '../bills.js';
 import { toCents, fmt, ValidationError, isIsoDate } from '../money.js';
 import { notify, logActivity } from '../notify.js';
-import { balancesFor, householdNets, simplifyDebts, ledgerFor } from '../balances.js';
+import { balancesFor, householdNets, simplifyDebts, ledgerFor, ledgerRange } from '../balances.js';
 import { advanceDate, runRecurringThrottled } from '../recurring.js';
 import { isAdmin } from './account.js';
 
@@ -240,7 +240,11 @@ r.get('/ledger', async (req, res) => {
   const perspective = req.query.as ? Number(req.query.as) : req.user.id;
   if (!(await isMember(hid(req), perspective))) return res.status(404).json({ error: 'Not a household member' });
   const withId = req.query.with ? Number(req.query.with) : null;
-  res.json({ rows: await ledgerFor(hid(req), perspective, withId) });
+  const from = req.query.from ? String(req.query.from) : null;
+  const to = req.query.to ? String(req.query.to) : null;
+  if ((from && !isIsoDate(from)) || (to && !isIsoDate(to))) throw new ValidationError('Dates must look like 2026-10-01');
+  if (from && to && from > to) throw new ValidationError('The start date must be on or before the end date');
+  res.json({ ...ledgerRange(await ledgerFor(hid(req), perspective, withId), from, to), from, to });
 });
 
 r.post('/nudge', async (req, res) => {

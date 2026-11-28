@@ -24,7 +24,7 @@ const NAV = [
   ['/', 'Home', Home],
   ['/bills', 'Bills', ReceiptText],
   ['/settle', 'Money', ArrowLeftRight, ['/settle', '/ledger']],
-  ['/groceries', 'Groceries', ShoppingBasket],
+  ['/shopping-list', 'Shopping list', ShoppingBasket],
   ['/stats', 'Stats', BarChart3],
 ];
 const isOn = (pathname, to, group) => (to === '/' ? pathname === '/' : (group || [to]).some((g) => pathname === g || pathname.startsWith(g + '/')));

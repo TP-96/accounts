@@ -212,6 +212,21 @@ const MIGRATIONS = [
      );
      CREATE INDEX IF NOT EXISTS idx_grocery_items_household ON grocery_items(household_id, checked_at)`,
   ],
+  [
+    8,
+    // Joining a house with its invite code asks to join; a house admin approves or turns the request down.
+    `CREATE TABLE IF NOT EXISTS join_requests (
+       id SERIAL PRIMARY KEY,
+       household_id INTEGER NOT NULL REFERENCES households(id),
+       user_id INTEGER NOT NULL REFERENCES users(id),
+       status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','cancelled')),
+       created_at TEXT NOT NULL DEFAULT now_iso(),
+       decided_at TEXT,
+       decided_by INTEGER REFERENCES users(id)
+     );
+     CREATE UNIQUE INDEX IF NOT EXISTS idx_join_requests_pending ON join_requests(household_id, user_id) WHERE status = 'pending';
+     CREATE INDEX IF NOT EXISTS idx_join_requests_user ON join_requests(user_id, status)`,
+  ],
 ];
 
 /** "a = ? AND b = ?" -> "a = $1 AND b = $2" (skips ? inside quoted strings). */

@@ -1,8 +1,9 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { Download } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { useSession, useData } from '../lib/session.jsx';
 import { downloadExport } from '../lib/api.js';
-import { money, shortDate } from '../lib/format.js';
+import { money, shortDate, today } from '../lib/format.js';
+import { readRange, ledgerPath, dayBefore, emptyRangeText } from '../lib/dateRange.js';
 import MoneyTabs from '../components/MoneyTabs.jsx';
 import { Avatar, Loading } from '../components/ui.jsx';
 
@@ -14,7 +15,10 @@ export default function Ledger() {
   const viewer = memberById(as);
   const others = household.members.filter((m) => m.id !== as);
 
-  const { data } = useData(`/ledger?as=${as}${withId ? `&with=${withId}` : ''}`);
+  const { from, to } = readRange(params);
+  const filtered = !!(from || to);
+
+  const { data } = useData(ledgerPath({ as, withId, from, to }));
   // Balances for the pair tabs, computed from the viewer's full ledger.
   const { data: all } = useData(`/ledger?as=${as}`);
 
@@ -29,7 +33,8 @@ export default function Ledger() {
 
   const you = as === user.id;
   const rows = data?.rows || [];
-  const final = rows.at(-1)?.runningCents || 0;
+  const opening = data?.openingCents || 0;
+  const final = data?.closingCents ?? rows.at(-1)?.runningCents ?? 0;
   const counterpart = withId ? memberById(withId) : null;
   const runningLabel = counterpart ? `${counterpart.name} owes ${you ? 'you' : viewer.name}` : 'Running net';
 
@@ -60,6 +65,29 @@ export default function Ledger() {
           </select>
         </div>
 
+        <fieldset className="date-range">
+          <legend className="sr-only">Date range</legend>
+          <label className="field">
+            <span>From</span>
+            <input type="date" className="input" value={from} max={to || undefined} onChange={(e) => set({ from: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>To</span>
+            <input type="date" className="input" value={to} min={from || undefined} onChange={(e) => set({ to: e.target.value })} />
+          </label>
+          <div className="date-range-actions">
+            {filtered ? (
+              <button type="button" className="btn btn-ghost" onClick={() => set({ from: '', to: '' })}>
+                <X size={16} /> All dates
+              </button>
+            ) : (
+              <button type="button" className="btn btn-ghost" onClick={() => set({ from: `${today().slice(0, 8)}01`, to: today() })}>
+                This month
+              </button>
+            )}
+          </div>
+        </fieldset>
+
         <div className="pair-tabs" role="group" aria-label="Filter by roommate">
           <button className="pair-tab" aria-pressed={!withId} onClick={() => set({ with: '' })}>
             Everyone
@@ -80,8 +108,12 @@ export default function Ledger() {
           <Loading />
         ) : rows.length === 0 ? (
           <div className="empty">
-            <h3>Nothing here yet</h3>
-            <p>Bills and payments between {counterpart ? `${you ? 'you' : viewer.name} and ${counterpart.name}` : 'roommates'} will show up here.</p>
+            <h3>{filtered ? 'Nothing in these dates' : 'Nothing here yet'}</h3>
+            <p>
+              {filtered
+                ? `${emptyRangeText(from, to)}${from ? ` The balance going in was ${money(opening, { signed: true })}.` : ''}`
+                : `Bills and payments between ${counterpart ? `${you ? 'you' : viewer.name} and ${counterpart.name}` : 'roommates'} will show up here.`}
+            </p>
           </div>
         ) : (
           <div className="table-wrap">
@@ -96,6 +128,22 @@ export default function Ledger() {
                 </tr>
               </thead>
               <tbody>
+                {from && (
+                  <tr className="opening">
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                      {shortDate(dayBefore(from))}
+                    </td>
+                    <td>
+                      <span>Balance going in</span>
+                      <div className="faint">Everything before {shortDate(from)}</div>
+                    </td>
+                    {!withId && <td className="col-with" />}
+                    <td className={`r ${opening > 0 ? 'owed' : opening < 0 ? 'owe' : ''}`}>
+                      <span className="show-sm-inline">{money(opening, { signed: true })}</span>
+                    </td>
+                    <td className="r col-run">{money(opening, { signed: true })}</td>
+                  </tr>
+                )}
                 {rows.map((r) => (
                   <tr key={`${r.kind}-${r.refId}-${r.counterpart.id}`}>
                     <td className="num" style={{ whiteSpace: 'nowrap' }}>
@@ -118,6 +166,7 @@ export default function Ledger() {
               <tfoot>
                 <tr>
                   <td colSpan={2} className="foot-label">
+                    {to && <div className="faint foot-asof">On {shortDate(to)}</div>}
                     {final === 0
                       ? 'All square'
                       : counterpart

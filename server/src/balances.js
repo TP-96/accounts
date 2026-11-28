@@ -158,3 +158,20 @@ export async function ledgerFor(householdId, userId, counterpartId = null) {
   }
   return rows;
 }
+
+/**
+ * Trim a ledger to rows dated from `from` through `to` (YYYY-MM-DD, both inclusive, either optional).
+ * Running balances stay as they were on the full ledger, so the last row still shows the real
+ * balance on that day; `openingCents` is the balance just before the first day in range.
+ */
+export function ledgerRange(rows, from = null, to = null) {
+  let openingCents = 0;
+  const kept = [];
+  for (const r of rows) {
+    const day = r.date.slice(0, 10);
+    if (from && day < from) openingCents = r.runningCents;
+    else if (!to || day <= to) kept.push(r);
+  }
+  const closingCents = kept.length ? kept.at(-1).runningCents : openingCents;
+  return { rows: kept, openingCents, closingCents };
+}

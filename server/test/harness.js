@@ -124,8 +124,27 @@ export async function house(n = 3, name = `${R.word(5)} St`) {
   for (let i = 0; i < n; i++) people.push(await person());
   const h = (await people[0].c.post('/household', { name })).data.household;
   for (const p of people.slice(1)) await p.c.post('/household/join', { code: h.inviteCode });
+  people[0].c.use(h.id);
+  await approveAll(people[0]);
   for (const p of people) p.c.use(h.id);
   return { h, people, admin: people[0] };
+}
+
+/** Use an invite code and have an admin let them in (joining waits for an admin's OK). */
+export async function joinAndApprove(p, code, admin) {
+  const r = await p.c.post('/household/join', { code });
+  if (r.status !== 202) return r;
+  await approveAll(admin);
+  return r;
+}
+
+/** The admin approves everyone waiting to join the house they're looking at. */
+export async function approveAll(admin) {
+  const waiting = (await admin.c.get('/me')).data.household?.joinRequests || [];
+  for (const j of waiting) {
+    const r = await admin.c.post(`/household/requests/${j.id}/approve`);
+    if (r.status !== 200) throw new Error(`approve refused (${r.status}): ${r.data.error}`);
+  }
 }
 
 /** Add a bill via the API; throws with the server's message if it is refused. */

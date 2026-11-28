@@ -5,8 +5,8 @@ import { useSession } from '../lib/session.jsx';
 import { timeAgo } from '../lib/format.js';
 import { Loading } from '../components/ui.jsx';
 
-/** The house grocery list: one list everybody in the house shares, adds to and ticks off. */
-export default function Groceries() {
+/** The house shopping list: one list everybody in the house shares, adds to and ticks off. */
+export default function ShoppingList() {
   const { user, toast } = useSession();
   const [items, setItems] = useState(null);
   const [name, setName] = useState('');
@@ -93,7 +93,7 @@ export default function Groceries() {
     <>
       <div className="page-head">
         <div>
-          <h1>Groceries</h1>
+          <h1>Shopping list</h1>
           <p className="muted">One list for the whole house. Anyone can add things, change them or tick them off.</p>
         </div>
       </div>
