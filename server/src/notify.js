@@ -31,8 +31,13 @@ export function emailLink(link, householdId) {
  * Email failures never fail the request: the in-app copy is the source of truth.
  * Emails are awaited (with a timeout) because serverless functions freeze once they respond.
  */
-export async function notify(userIds, { type, title, body = '', link = null, householdId = null }) {
-  const unique = [...new Set(userIds)];
+export async function notify(userIds, { type, title, body = '', link = null, householdId = null, formerToo = false }) {
+  let unique = [...new Set(userIds)];
+  // Someone who moved out shouldn't keep getting alerts (and emails) about the old house's bills and comments.
+  if (householdId && !formerToo && unique.length) {
+    const here = new Set((await q.all('SELECT id FROM active_members WHERE household_id = ? AND id = ANY(?::int[])', householdId, unique)).map((u) => u.id));
+    unique = unique.filter((id) => here.has(id));
+  }
   if (!unique.length) return;
   const insert = 'INSERT INTO notifications (user_id, type, title, body, link, household_id) VALUES (?, ?, ?, ?, ?, ?)';
   for (const uid of unique) await q.run(insert, uid, type, title, body, link, householdId);

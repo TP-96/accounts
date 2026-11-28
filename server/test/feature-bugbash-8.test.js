@@ -22,3 +22,19 @@ test('bugbash 8: a new password signs out every other phone and browser, but not
   await laptop.patch('/me', { name: 'Patty' });
   assert.equal((await phone.get('/me')).data.user?.name, 'Patty');
 });
+
+test('bugbash 8: someone who moved out stops getting alerts about the old house, except being removed', async () => {
+  const { house, addBill } = await import('./harness.js');
+  const { people } = await house(3);
+  const [a, b, c] = people;
+  const bill = await addBill(a, { title: 'Old', amountCents: 300, paidBy: a.id, participants: people.map((p) => ({ userId: p.id })) });
+  await c.c.post('/payments', { toUser: a.id, amountCents: 100 });
+  assert.equal((await a.c.post(`/household/members/${c.id}/remove`)).status, 200);
+  const before = (await c.c.get('/notifications')).data.notifications;
+  assert.ok(before.some((n) => /was removed/.test(n.title)), 'they are told they were removed');
+  await b.c.post(`/bills/${bill.id}/comments`, { body: 'anyone?' });
+  await a.c.put(`/bills/${bill.id}`, { title: 'Old (renamed)', amountCents: 300, paidBy: a.id, participants: people.map((p) => ({ userId: p.id })) });
+  const after = (await c.c.get('/notifications')).data.notifications;
+  assert.equal(after.length, before.length, 'no comment or edit alerts after leaving');
+  assert.ok((await a.c.get('/notifications')).data.notifications.some((n) => /commented/.test(n.title)), 'people still there are told');
+});

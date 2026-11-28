@@ -160,6 +160,7 @@ r.post('/household/members/:id/remove', requireHousehold, async (req, res) => {
     body: 'Their past bills stay in the ledger. Repeating bills that included them were stopped, so re-add those for the people still living there.',
     link: '/bills',
     householdId: hid,
+    formerToo: true, // the person just removed is told too
   });
   res.json({ ok: true, household: self ? null : await householdPayload(hid, req.user.id) });
 });
