@@ -266,7 +266,7 @@ function HouseSettings() {
                     aria-label={admin ? (me ? 'Step down as admin' : `Remove ${m.name} as admin`) : `Make ${m.name} an admin`}
                   >
                     {admin ? <ShieldOff size={15} /> : <Shield size={15} />}{' '}
-                    <span className="hide-xs">{admin ? (me ? 'Step down' : 'Remove admin') : 'Make admin'}</span>
+                    <span>{admin ? (me ? 'Step down' : 'Remove admin') : 'Make admin'}</span>
                   </button>
                 )}
                 {(me || isAdmin) && (
@@ -276,7 +276,7 @@ function HouseSettings() {
                     title={me ? 'Move out' : `Remove ${m.name}`}
                     aria-label={me ? 'Move out' : `Remove ${m.name}`}
                   >
-                    <UserMinus size={15} /> <span className="hide-xs">{me ? 'Move out' : 'Remove'}</span>
+                    <UserMinus size={15} /> <span>{me ? 'Move out' : 'Remove'}</span>
                   </button>
                 )}
               </span>

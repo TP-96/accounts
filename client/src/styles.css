@@ -2964,3 +2964,15 @@ table.ledger {
 .home-requests .set-group:first-child {
   margin-top: 0;
 }
+
+/* Roommate rows on phones: the buttons say what they do (no bare icons), on their own line under the name. */
+@media (max-width: 480px) {
+  .member-row .member-actions {
+    grid-column: 2 / -1;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .member-row .member-actions .btn {
+    padding-left: 0;
+  }
+}
