@@ -53,5 +53,6 @@ export function parseCents(str) {
   if (str === '' || str == null) return null;
   const n = Number(String(str).replace(/[$,\s]/g, ''));
   if (!Number.isFinite(n)) return null;
-  return Math.round(n * 100);
+  // Trim float drift first: 1.005 * 100 is 100.49999999999999, which would round down to 100.
+  return Math.round(Number((n * 100).toPrecision(12)));
 }

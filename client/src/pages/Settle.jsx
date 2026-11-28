@@ -17,9 +17,13 @@ export default function Settle() {
 
   const remove = async (p) => {
     if (!window.confirm(`Remove the ${money(p.amountCents)} payment from ${name(p.fromUser)} to ${name(p.toUser)}?`)) return;
-    await api.del(`/payments/${p.id}`);
-    toast('Payment removed, balances recalculated');
-    bump();
+    try {
+      await api.del(`/payments/${p.id}`);
+      toast('Payment removed, balances recalculated');
+      bump();
+    } catch (err) {
+      toast(err.message);
+    }
   };
 
   return (

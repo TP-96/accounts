@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { q } from '../db.js';
 import { requireHousehold } from '../auth.js';
-import { fmt, ValidationError } from '../money.js';
+import { fmt, dollarsToCents, ValidationError } from '../money.js';
 import { notify, logActivity } from '../notify.js';
 import { notCreator } from './money.js';
 
@@ -127,7 +127,7 @@ r.get('/stats', requireHousehold, async (req, res) => {
       // Approximation for the summary line: equal split unless amounts/percent/shares say otherwise.
       const mine = (t.participants || []).find((p) => Number(p.userId) === me);
       let cents = (t.amountCents || 0) / n;
-      if (t.splitType === 'exact' && mine.amount != null) cents = Math.round(Number(mine.amount) * 100);
+      if (t.splitType === 'exact' && mine.amount != null) cents = dollarsToCents(Number(mine.amount));
       if (t.splitType === 'percent' && mine.percent != null) cents = ((t.amountCents || 0) * Number(mine.percent)) / 100;
       if (t.splitType === 'shares') {
         const total = (t.participants || []).reduce((a, p) => a + (Number(p.shares) || 0), 0) || 1;

@@ -146,6 +146,10 @@ async function recordPayment(req, p) {
   const h = hid(req);
   if (!(await isMember(h, p.fromUser)) || !(await isMember(h, p.toUser))) throw new ValidationError('Both people must be in the household');
   if (p.fromUser === p.toUser) throw new ValidationError('Pick two different people');
+  // You can record money you sent or received; only an admin can record a payment between two other people.
+  if (![p.fromUser, p.toUser].includes(req.user.id) && !(await isAdmin(h, req.user.id))) {
+    throw Object.assign(new Error('You can only record payments you made or received. Ask a house admin to record this one.'), { status: 403 });
+  }
   if (!Number.isInteger(p.amountCents) || p.amountCents <= 0) throw new ValidationError('Amount must be more than $0');
   if (p.amountCents > 100_000_000) throw new ValidationError('Amount is unrealistically large');
   const method = METHODS.includes(p.method) ? p.method : 'other';
@@ -197,6 +201,11 @@ r.delete('/payments/:id', async (req, res) => {
   const id = Number(req.params.id);
   const p = Number.isInteger(id) && (await q.get('SELECT * FROM payments WHERE id = ? AND household_id = ? AND deleted_at IS NULL', id, hid(req)));
   if (!p) return res.status(404).json({ error: 'Payment not found' });
+  // Whoever recorded it, the two people it's between, or a house admin may remove it.
+  const involved = [p.created_by, p.from_user, p.to_user].includes(req.user.id);
+  if (!involved && !(await isAdmin(hid(req), req.user.id))) {
+    return res.status(403).json({ error: 'Only the two people in this payment, whoever recorded it, or a house admin can remove it.' });
+  }
   await q.run('UPDATE payments SET deleted_at = now_iso() WHERE id = ?', p.id);
   const from = await nameOf(p.from_user);
   const to = await nameOf(p.to_user);

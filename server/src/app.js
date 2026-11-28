@@ -71,9 +71,11 @@ api.get('/health', async (_req, res) => {
   res.json({ ok: true });
 });
 
-// Vercel Cron calls this daily (see vercel.json). Protected by CRON_SECRET when set.
+// Vercel Cron calls this daily (see vercel.json), sending CRON_SECRET as a Bearer token.
+// On Vercel it stays closed until CRON_SECRET is set; repeating bills still catch up whenever balances load.
 api.get('/cron/recurring', async (req, res) => {
   const secret = process.env.CRON_SECRET;
+  if (!secret && process.env.VERCEL) return res.status(401).json({ error: 'Set CRON_SECRET in Vercel to enable this' });
   if (secret && req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ error: 'Unauthorized' });
   res.json({ created: await runRecurring() });
 });

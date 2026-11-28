@@ -7,11 +7,17 @@ export class ValidationError extends Error {
   }
 }
 
+/**
+ * Dollars to whole cents without float drift: 1.005 * 100 is 100.49999999999999 in floating point,
+ * so trim to 12 significant digits before rounding (gives 101, not 100).
+ */
+export const dollarsToCents = (n) => Math.round(Number((n * 100).toPrecision(12)));
+
 /** Parse "12.34" / 12.34 into 1234 cents. */
 export function toCents(value) {
   const n = typeof value === 'string' ? Number(value.replace(/[$,\s]/g, '')) : Number(value);
   if (!Number.isFinite(n)) throw new ValidationError('Amount must be a number');
-  return Math.round(n * 100);
+  return dollarsToCents(n);
 }
 
 /** Equal split; leftover cents go to the first participants (deterministic). */
