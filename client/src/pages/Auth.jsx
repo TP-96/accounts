@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { useSession } from '../lib/session.jsx';
 import { Logo } from '../components/Layout.jsx';
 import { ErrorNote, ThemeSwitch } from '../components/ui.jsx';
+import { markSignIn, reducedMotion } from '../lib/fx.js';
 
 /**
  * Sign in / create account.
@@ -22,7 +23,9 @@ export default function Auth() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0); // seconds until another code can be requested
+  const [shake, setShake] = useState(0); // bumps on each failed attempt so the card gives a small "no" shake
   const codeBox = useRef(null);
+  const card = useRef(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const go = (st, m = mode) => {
     setStep(st);
@@ -38,6 +41,14 @@ export default function Auth() {
   }, [wait]);
 
   useEffect(() => {
+    if (!shake || reducedMotion()) return;
+    card.current?.animate(
+      [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(0)' }],
+      { duration: 280, easing: 'ease-out' }
+    );
+  }, [shake]);
+
+  useEffect(() => {
     if ((step === 'code' || step === 'reset') && codeBox.current) codeBox.current.focus();
   }, [step]);
 
@@ -48,6 +59,7 @@ export default function Auth() {
       await fn();
     } catch (err) {
       setError(err);
+      setShake((n) => n + 1);
     }
     setBusy(false);
   }
@@ -61,6 +73,7 @@ export default function Auth() {
   const verify = (code) =>
     run(async () => {
       await api.post('/auth/code/verify', { mode, email: form.email, code });
+      markSignIn();
       await refresh();
     });
   const sendReset = () =>
@@ -72,12 +85,14 @@ export default function Auth() {
   const confirmReset = () =>
     run(async () => {
       await api.post('/auth/password-reset/confirm', { email: form.email, code: form.code, password: form.newPassword });
+      markSignIn();
       await refresh();
     });
   const passwordSignIn = () =>
     run(async () => {
       if (mode === 'login' || emailEnabled) await api.post('/auth/login', { email: form.email, password: form.password });
       else await api.post('/auth/register', form);
+      markSignIn();
       await refresh();
     });
 
@@ -93,7 +108,7 @@ export default function Auth() {
   const resendLabel = wait > 0 ? `Send a new code (${wait}s)` : 'Send a new code';
 
   return (
-    <div className="auth">
+    <div className="auth auth-in">
       <section className="auth-side">
         <div className="brand" style={{ justifyContent: 'space-between' }}>
           <span className="brand">
@@ -130,7 +145,7 @@ export default function Auth() {
       </section>
 
       <section className="auth-form">
-        <div className="auth-card">
+        <div className="auth-card" key={step} ref={card}>
           {step === 'start' && (
             <>
               <div className="segmented auth-tabs" role="group" aria-label="Sign in or create an account">

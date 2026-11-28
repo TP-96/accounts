@@ -6,6 +6,7 @@ import BillForm from './BillForm.jsx';
 import PaymentForm from './PaymentForm.jsx';
 import HouseSwitcher from './HouseSwitcher.jsx';
 import AccountMenu from './AccountMenu.jsx';
+import { takeSignIn } from '../lib/fx.js';
 
 const ActionsCtx = createContext(null);
 export const useActions = () => useContext(ActionsCtx);
@@ -34,6 +35,7 @@ export default function Layout() {
   const { pathname } = useLocation();
   const [billModal, setBillModal] = useState(null);
   const [payModal, setPayModal] = useState(null);
+  const [entering] = useState(takeSignIn); // just signed in: fade the app in once
 
   const actions = {
     // Refresh the roster first so a roommate who just joined is on the form.
@@ -44,7 +46,7 @@ export default function Layout() {
 
   return (
     <ActionsCtx.Provider value={actions}>
-      <header className="topbar">
+      <header className={`topbar${entering ? ' app-enter' : ''}`}>
         <div className="topbar-in">
           <Link to="/" className="brand" aria-label="Hearth home">
             <Logo />
@@ -70,7 +72,7 @@ export default function Layout() {
         </div>
       </header>
 
-      <main className="main">
+      <main className={`main${entering ? ' app-enter app-enter-2' : ''}`}>
         <Outlet key={household.id} />
       </main>
 

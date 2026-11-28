@@ -4,6 +4,7 @@ import { useSession } from '../lib/session.jsx';
 import { money, parseCents, today, CATEGORY_LABELS } from '../lib/format.js';
 import { Avatar, Modal, ErrorNote } from './ui.jsx';
 import ReceiptScanner from './ReceiptScanner.jsx';
+import { burstFromToast, markFresh } from '../lib/fx.js';
 
 const SPLIT_HELP = {
   equal: 'Everyone ticked pays the same.',
@@ -195,7 +196,12 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
     };
     try {
       const res = editing ? await api.put(`/bills/${bill.id}`, body) : await api.post('/bills', body);
-      toast(editing ? 'Bill updated' : `Added ${title} — roommates notified`);
+      if (editing) toast('Bill updated');
+      else {
+        markFresh(res.bill?.id);
+        toast(`Added ${title} — roommates notified`, { kind: 'bill' });
+        burstFromToast(null, { count: 10, spread: 0.6 });
+      }
       bump();
       onSaved?.(res.bill);
       onClose();

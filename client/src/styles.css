@@ -2938,3 +2938,190 @@ table.ledger {
     gap: 8px;
   }
 }
+
+/* ---------- Motion ----------
+   Short and quiet: things settle into place like ink on paper. Nothing loops, nothing blocks a tap,
+   and all of it switches off for people who ask their device for reduced motion. */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+/* Sign-in page: the page settles in, then the sample statement is written line by line. */
+.auth-in .auth-side > *,
+.auth-in .auth-card {
+  animation: rise 0.42s var(--ease-out) both;
+}
+.auth-in .auth-side > :nth-child(2) {
+  animation-delay: 0.06s;
+}
+.auth-in .auth-side > :nth-child(3) {
+  animation-delay: 0.12s;
+}
+.auth-in .auth-card {
+  animation-delay: 0.08s;
+}
+.auth-in .sample-row {
+  animation: write-in 0.32s var(--ease-out) both;
+}
+.auth-in .sample-row:nth-child(2) { animation-delay: 0.32s; }
+.auth-in .sample-row:nth-child(3) { animation-delay: 0.42s; }
+.auth-in .sample-row:nth-child(4) { animation-delay: 0.52s; }
+.auth-in .sample-row.total {
+  animation-delay: 0.7s;
+}
+.auth-in .sample-row.total .owed {
+  animation: hl-swipe 0.5s 0.95s var(--ease-out) both;
+}
+@keyframes write-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+@keyframes hl-swipe {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+.auth-in .sample-row.total .owed {
+  background-image: linear-gradient(var(--hl), var(--hl));
+  background-repeat: no-repeat;
+  padding: 0 4px;
+  margin-right: -4px;
+  border-radius: 2px;
+}
+/* Each step of the sign-in card (email, code, password) slides in after the last. */
+.auth-card {
+  animation: step-in 0.24s var(--ease-out);
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+
+/* Straight after signing in, the app fades up instead of snapping in. */
+.app-enter {
+  animation: rise 0.36s var(--ease-out) both;
+}
+.app-enter-2 {
+  animation-delay: 0.06s;
+}
+
+/* A bill you just added gets a highlighter swipe in the list, then fades back to normal. */
+.rows > li.fresh > .row {
+  animation: fresh-row 2.4s var(--ease-out) both;
+  background-image: linear-gradient(var(--hl), var(--hl));
+  background-repeat: no-repeat;
+}
+@keyframes fresh-row {
+  0% {
+    background-size: 0% 100%;
+    background-position: 0 0;
+  }
+  18%,
+  75% {
+    background-size: 100% 100%;
+    background-position: 0 0;
+  }
+  75.1% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-size: 0% 100%;
+    background-position: 100% 0;
+  }
+}
+
+/* Toast marks: a ring and a tick drawn on as the toast arrives. */
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.toast-mark {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.toast-square .toast-mark,
+.toast-paid .toast-mark {
+  stroke: var(--hl-solid);
+}
+.toast-mark .ring {
+  stroke-dasharray: 54;
+  stroke-dashoffset: 54;
+  animation: draw 0.4s 0.08s var(--ease-out) forwards;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+.toast-mark .tick {
+  stroke-dasharray: 14;
+  stroke-dashoffset: 14;
+  animation: draw 0.24s 0.36s var(--ease-out) forwards;
+}
+.toast-square {
+  animation: rise 0.18s ease-out, pop 0.3s 0.42s var(--ease-out);
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes pop {
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+/* Paper chips for settling up (see lib/fx.js). */
+.fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 70;
+  overflow: hidden;
+}
+.fx-chip {
+  position: absolute;
+  width: 7px;
+  height: 9px;
+  border-radius: 1.5px;
+  will-change: transform, opacity;
+}
+
+/* A little give when pressing buttons, felt most on phones. */
+.btn {
+  transition: background 0.12s, border-color 0.12s, transform 0.08s;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-in .auth-side > *,
+  .auth-in .auth-card,
+  .auth-in .sample-row,
+  .auth-in .sample-row.total .owed,
+  .auth-card,
+  .app-enter,
+  .rows > li.fresh > .row,
+  .toast-square {
+    animation: none;
+  }
+  .toast-mark .ring,
+  .toast-mark .tick {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}

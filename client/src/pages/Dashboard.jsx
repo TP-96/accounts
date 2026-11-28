@@ -7,6 +7,12 @@ import { money, shortDate, timeAgo } from '../lib/format.js';
 import { useActions } from '../components/Layout.jsx';
 import { Avatar, CategoryTag, Loading } from '../components/ui.jsx';
 import { JoinRequests } from './Settings.jsx';
+import { isFresh, useRolling } from '../lib/fx.js';
+
+/** An amount that rolls to its new value when balances change. */
+function Rolling({ cents }) {
+  return money(useRolling(cents));
+}
 
 export default function Dashboard() {
   const { user, household, toast, memberById, isAdmin } = useSession();
@@ -56,7 +62,7 @@ export default function Dashboard() {
                     </Link>
                   </td>
                   <td className="what">{b > 0 ? 'owes you' : b < 0 ? 'you owe' : 'all square'}</td>
-                  <td className={`amt ${b > 0 ? 'owed' : b < 0 ? 'owe' : 'muted'}`}>{b === 0 ? '—' : money(b)}</td>
+                  <td className={`amt ${b > 0 ? 'owed' : b < 0 ? 'owe' : 'muted'}`}>{b === 0 ? '—' : <Rolling cents={b} />}</td>
                   <td className="act">
                     {b < 0 && (
                       <button className="btn btn-sm btn-primary" onClick={() => actions.recordPayment({ toUser: u.id, amountCents: -b })}>
@@ -77,7 +83,9 @@ export default function Dashboard() {
                 </td>
                 <td className="what" />
                 <td className={`amt ${me.netCents > 0 ? 'owed' : me.netCents < 0 ? 'owe' : ''}`}>
-                  <span>{money(me.netCents)}</span>
+                  <span>
+                    <Rolling cents={me.netCents} />
+                  </span>
                 </td>
                 <td className="act" />
               </tr>
@@ -116,7 +124,7 @@ export default function Dashboard() {
                 const mine = b.shares.find((s) => s.userId === user.id)?.shareCents || 0;
                 const iPaid = b.paidBy === user.id;
                 return (
-                  <li key={b.id}>
+                  <li key={b.id} className={isFresh(b.id) ? 'fresh' : undefined}>
                     <Link to={`/bills/${b.id}`} className="row">
                       <span className="row-date">{shortDate(b.date)}</span>
                       <span className="row-main">

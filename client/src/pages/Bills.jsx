@@ -1,3 +1,4 @@
+import { isFresh } from '../lib/fx.js';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Repeat } from 'lucide-react';
@@ -140,7 +141,7 @@ export default function Bills() {
                   const myShare = b.shares.find((s) => s.userId === user.id)?.shareCents;
                   const payer = memberById(b.paidBy);
                   return (
-                    <li key={b.id}>
+                    <li key={b.id} className={isFresh(b.id) ? 'fresh' : undefined}>
                       <Link to={`/bills/${b.id}`} className="row">
                         <span className="row-date">{shortDate(b.date)}</span>
                         <span className="row-main">

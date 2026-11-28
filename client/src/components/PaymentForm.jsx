@@ -3,6 +3,7 @@ import { api } from '../lib/api.js';
 import { useSession, useData } from '../lib/session.jsx';
 import { money, parseCents, today, METHOD_LABELS } from '../lib/format.js';
 import { Modal, ErrorNote } from './ui.jsx';
+import { burstFromToast, confetti } from '../lib/fx.js';
 
 export default function PaymentForm({ initial = {}, onClose }) {
   const { user, household, toast, bump } = useSession();
@@ -53,7 +54,16 @@ export default function PaymentForm({ initial = {}, onClose }) {
     setSaving(true);
     try {
       await api.post('/payments', { toUser, amountCents: cents, method, date, note });
-      toast(`Recorded: you paid ${name(toUser)} ${money(cents)}`);
+      const owed = owedTo(toUser);
+      const square = owed > 0 && cents === owed;
+      const btn = document.querySelector('button[form=pay-form]');
+      if (square) {
+        toast(`All square with ${name(toUser)}`, { kind: 'square' });
+        confetti();
+      } else {
+        toast(`Recorded: you paid ${name(toUser)} ${money(cents)}`, { kind: 'paid' });
+        burstFromToast(btn, { count: 12, spread: 0.7 });
+      }
       bump();
       onClose();
     } catch (err) {

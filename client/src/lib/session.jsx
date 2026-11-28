@@ -67,9 +67,10 @@ export function SessionProvider({ children }) {
     };
   }, [state.user, pollUnread, refresh, version]);
 
-  const toast = useCallback((message) => {
+  /** kind: 'bill' | 'paid' | 'square' adds a little drawn mark beside the message. */
+  const toast = useCallback((message, { kind } = {}) => {
     const id = ++toastId.current;
-    setToasts((t) => [...t, { id, message }]);
+    setToasts((t) => [...t, { id, message, kind }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
   }, []);
 
@@ -103,12 +104,23 @@ export function SessionProvider({ children }) {
       {children}
       <div className="toast-wrap" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className="toast">
+          <div key={t.id} className={`toast${t.kind ? ` toast-${t.kind}` : ''}`}>
+            {t.kind && <ToastMark kind={t.kind} />}
             {t.message}
           </div>
         ))}
       </div>
     </SessionCtx.Provider>
+  );
+}
+
+/** A tick (bill added, payment) or a double tick (all square), drawn on as the toast arrives. */
+function ToastMark({ kind }) {
+  return (
+    <svg className="toast-mark" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+      <circle className="ring" cx="10" cy="10" r="8.5" />
+      {kind === 'bill' ? <path className="tick" d="M10 6v8M6 10h8" /> : <path className="tick" d="M6 10.4l2.6 2.6L14 7.6" />}
+    </svg>
   );
 }
 
