@@ -335,7 +335,7 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
             {(() => {
               const missed = missedRepeats(date, repeat, today());
               if (!missed.length) return null;
-              const list = missed.length <= 3 ? missed.map(shortDate).join(', ') : `${shortDate(missed[0])} to ${shortDate(missed[missed.length - 1])}`;
+              const list = missed.length <= 3 ? missed.map(shortDate).join(', ').replace(/, ([^,]*)$/, ' and $1') : `${shortDate(missed[0])} to ${shortDate(missed[missed.length - 1])}`;
               return (
                 <small className="faint" role="note">
                   Heads up: that date has passed, so {missed.length === 1 ? 'the bill' : `${missed.length} bills`} for {list} will be added right away too, and everyone on it is told. To start fresh, set the date to the next one due.
