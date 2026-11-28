@@ -2938,3 +2938,13 @@ table.ledger {
     gap: 8px;
   }
 }
+
+/* ---------- Confetti (all square with a roommate) ---------- */
+.confetti {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1000;
+}
