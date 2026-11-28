@@ -45,6 +45,8 @@ export default function Bills() {
   };
 
   const stopRecurring = async (r) => {
+    // Stopping can't be undone (you'd have to add the bill again), so check first.
+    if (!window.confirm(`Stop "${r.template.title}" repeating? Bills already added stay. To start it again you'd add it as a new repeating bill.`)) return;
     try {
       await api.del(`/recurring/${r.id}`);
       toast(`"${r.template.title}" will no longer repeat`);
@@ -124,7 +126,8 @@ export default function Bills() {
             <p>{search || category ? 'Try a different search or category.' : 'Add your first shared expense to get started.'}</p>
           </div>
         ) : (
-          grouped.map(([ym, bills]) => (
+          <>
+          {grouped.map(([ym, bills]) => (
             <div key={ym}>
               <div className="month-label" style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>{monthName(ym)}</span>
@@ -160,7 +163,9 @@ export default function Bills() {
                 })}
               </ul>
             </div>
-          ))
+          ))}
+          {data.more && <p className="faint" style={{ padding: '14px 4px' }}>Showing the newest {data.bills.length} bills. Search or pick a category to find older ones.</p>}
+          </>
         )}
       </section>
 

@@ -28,9 +28,12 @@ r.get('/bills', async (req, res) => {
     `SELECT * FROM bills WHERE household_id = ? AND deleted_at IS NULL
        AND (?::text = '' OR title ILIKE ? OR description ILIKE ?)
        AND (?::text = '' OR category = ?)
-     ORDER BY date DESC, id DESC LIMIT 500`,
+     ORDER BY date DESC, id DESC LIMIT 501`,
     hid(req), search, like, like, category, category
   );
+  // Only the newest 500 come back; say so, so the list doesn't look like older bills vanished.
+  const more = rows.length > 500;
+  if (more) rows.pop();
   const shares = rows.length
     ? await q.all('SELECT * FROM bill_shares WHERE bill_id = ANY(?::int[])', rows.map((b) => b.id))
     : [];
@@ -42,7 +45,7 @@ r.get('/bills', async (req, res) => {
   for (const list of byBill.values()) list.sort((a, b) => a.userId - b.userId);
   let bills = rows.map((b) => serializeBill(b, byBill.get(b.id) || []));
   if (mine) bills = bills.filter((b) => b.paidBy === req.user.id || b.shares.some((s) => s.userId === req.user.id));
-  res.json({ bills, categories: CATEGORIES });
+  res.json({ bills, categories: CATEGORIES, more });
 });
 
 r.get('/bills/:id', async (req, res) => {
