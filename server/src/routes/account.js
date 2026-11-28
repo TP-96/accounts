@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { q } from '../db.js';
-import { setSession, clearSession, publicUser, requireUser, requireHousehold } from '../auth.js';
+import { setSession, clearSession, publicUser, requireUser, requireHousehold, endOtherSessions } from '../auth.js';
 import { balancesFor } from '../balances.js';
 import { notify, logActivity, emailEnabled } from '../notify.js';
 
@@ -95,6 +95,12 @@ r.patch('/me', requireUser, async (req, res) => {
   // Where roommates should send money (Interac e-Transfer email or phone). Shown to housemates only.
   const etransfer = req.body.etransfer != null ? String(req.body.etransfer).trim().slice(0, 120) : u.etransfer || '';
   await q.run('UPDATE users SET name=?, color=?, email_notifications=?, password_hash=?, etransfer=? WHERE id=?', name, color, emailNotifications, hash, etransfer, u.id);
+  if (hash !== u.password_hash) {
+    // New password: sign out every other device, and give this one a fresh session so it stays signed in.
+    await endOtherSessions(u.id);
+    const token = setSession(res, u.id);
+    return res.json({ user: publicUser(await getUser(u.id)), token });
+  }
   res.json({ user: publicUser(await getUser(u.id)) });
 });
 

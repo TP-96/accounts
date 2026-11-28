@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { q } from '../db.js';
-import { setSession, publicUser } from '../auth.js';
+import { setSession, publicUser, endOtherSessions } from '../auth.js';
 import { sendMail, emailEnabled } from '../notify.js';
 import { joinHousehold, houseForCode, inviteMiss, COLORS } from './account.js';
 
@@ -166,6 +166,7 @@ r.post('/auth/password-reset/confirm', async (req, res) => {
   const user = await q.get('SELECT * FROM users WHERE email = ?', email);
   if (!user) return res.status(400).json({ error: 'That code has expired. Ask for a new one.' });
   await q.run('UPDATE users SET password_hash = ? WHERE id = ?', await bcrypt.hash(password, 10), user.id);
+  await endOtherSessions(user.id); // whoever had the old password is signed out everywhere
   const token = setSession(res, user.id);
   res.json({ user: publicUser(await q.get('SELECT * FROM users WHERE id = ?', user.id)), token });
 });

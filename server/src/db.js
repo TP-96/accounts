@@ -227,6 +227,11 @@ const MIGRATIONS = [
      CREATE UNIQUE INDEX IF NOT EXISTS idx_join_requests_pending ON join_requests(household_id, user_id) WHERE status = 'pending';
      CREATE INDEX IF NOT EXISTS idx_join_requests_user ON join_requests(user_id, status)`,
   ],
+  [
+    9,
+    // Changing or resetting your password signs out every other phone and browser: sessions made before this are refused.
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS sessions_after TEXT`,
+  ],
 ];
 
 /** "a = ? AND b = ?" -> "a = $1 AND b = $2" (skips ? inside quoted strings). */

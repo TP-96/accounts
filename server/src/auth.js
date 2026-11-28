@@ -60,6 +60,12 @@ export function publicUser(u) {
   };
 }
 
+/** Sign out every other device: sessions (and download links) made before now stop working. */
+export async function endOtherSessions(userId) {
+  // This server's clock, the same one that stamps session tokens, so the new session made right after still works.
+  await q.run('UPDATE users SET sessions_after = ? WHERE id = ?', new Date().toISOString(), userId);
+}
+
 /** Attaches req.user from a Bearer token, a ?dl= download token, or the session cookie. */
 export async function loadUser(req, _res, next) {
   req.user = null;
@@ -78,7 +84,10 @@ export async function loadUser(req, _res, next) {
       if (!p.purpose) uid = p.uid;
     }
     if (uid) {
-      const user = await q.get('SELECT * FROM users WHERE id = ?', uid);
+      let user = await q.get('SELECT * FROM users WHERE id = ?', uid);
+      // A password change or reset ends sessions started before it (same-second tokens, like the new one, still count).
+      const iat = jwt.decode(download || token)?.iat || 0;
+      if (user?.sessions_after && iat < Math.floor(Date.parse(user.sessions_after) / 1000)) user = null;
       if (user) {
         // Which house this request is about: the one the app asks for (X-Household header, or ?house= for
         // plain downloads), if the person belongs to it; otherwise the house they last used.
