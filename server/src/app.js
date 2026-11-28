@@ -10,6 +10,7 @@ import accountRoutes from './routes/account.js';
 import codeRoutes from './routes/codes.js';
 import moneyRoutes from './routes/money.js';
 import extraRoutes from './routes/extras.js';
+import groceryRoutes from './routes/groceries.js';
 import { runRecurring } from './recurring.js';
 import { buildWorkbook } from './export.js';
 
@@ -120,6 +121,7 @@ api.get('/export.xlsx', requireHousehold, async (req, res) => {
   res.send(Buffer.from(buffer));
 });
 
+api.use(groceryRoutes);
 api.use(extraRoutes); // before moneyRoutes so /bills-deleted etc. aren't read as a bill id
 api.use(moneyRoutes);
 api.use((_req, res) => res.status(404).json({ error: 'Not found' }));

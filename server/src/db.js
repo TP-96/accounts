@@ -196,6 +196,22 @@ const MIGRATIONS = [
        SELECT m.household_id AS household_id, u.id, u.name, u.email, u.color, u.etransfer, m.role
          FROM household_members m JOIN users u ON u.id = m.user_id WHERE m.left_at IS NULL`,
   ],
+  [
+    7,
+    // The house grocery list: every roommate can add, edit, tick off and remove items.
+    `CREATE TABLE IF NOT EXISTS grocery_items (
+       id SERIAL PRIMARY KEY,
+       household_id INTEGER NOT NULL REFERENCES households(id),
+       name TEXT NOT NULL,
+       quantity TEXT NOT NULL DEFAULT '',
+       added_by INTEGER NOT NULL REFERENCES users(id),
+       checked_by INTEGER REFERENCES users(id),
+       checked_at TEXT,
+       created_at TEXT NOT NULL DEFAULT now_iso(),
+       updated_at TEXT
+     );
+     CREATE INDEX IF NOT EXISTS idx_grocery_items_household ON grocery_items(household_id, checked_at)`,
+  ],
 ];
 
 /** "a = ? AND b = ?" -> "a = $1 AND b = $2" (skips ? inside quoted strings). */

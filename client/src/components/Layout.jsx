@@ -1,6 +1,6 @@
 import { createContext, useContext, useState } from 'react';
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
-import { ReceiptText, ArrowLeftRight, Bell, Home, Plus, BarChart3 } from 'lucide-react';
+import { ReceiptText, ArrowLeftRight, Bell, Home, Plus, BarChart3, ShoppingBasket } from 'lucide-react';
 import { useSession } from '../lib/session.jsx';
 import BillForm from './BillForm.jsx';
 import PaymentForm from './PaymentForm.jsx';
@@ -24,6 +24,7 @@ const NAV = [
   ['/', 'Home', Home],
   ['/bills', 'Bills', ReceiptText],
   ['/settle', 'Money', ArrowLeftRight, ['/settle', '/ledger']],
+  ['/groceries', 'Groceries', ShoppingBasket],
   ['/stats', 'Stats', BarChart3],
 ];
 const isOn = (pathname, to, group) => (to === '/' ? pathname === '/' : (group || [to]).some((g) => pathname === g || pathname.startsWith(g + '/')));

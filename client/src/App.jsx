@@ -11,6 +11,7 @@ import Ledger from './pages/Ledger.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Settings from './pages/Settings.jsx';
 import Stats from './pages/Stats.jsx';
+import Groceries from './pages/Groceries.jsx';
 import { Loading } from './components/ui.jsx';
 
 function Gate() {
@@ -28,6 +29,7 @@ function Gate() {
         <Route path="settle" element={<Settle />} />
         <Route path="ledger" element={<Ledger />} />
         <Route path="stats" element={<Stats />} />
+        <Route path="groceries" element={<Groceries />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="settings" element={<Settings />} />
         <Route path="houses/new" element={<AddHouse />} />

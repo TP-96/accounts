@@ -37,6 +37,7 @@ Bill splitting for roommates, a less janky Splitwise: unlimited bills, no ads, n
 - **Stats:** an Overview tab and a Month tab (pick any month)
   - spending per month (your share versus everyone else's), by category, and who has been paying up front
   - your monthly average, the biggest bills, and what repeating bills cost
+- **Grocery list:** one shared list per house. Any roommate can add items (with an optional amount), edit them, tick them off and clear what's been bought. Open pages pick up roommates' changes every 15 seconds.
 - **e-Transfer details:** each person can save where they like to be paid, shown to roommates when they pay them back.
 - **Ledger:** every transaction from any roommate's point of view, overall or with one person, with a running balance.
 - **Excel export:** transactions, bill splits, balances, and a ledger sheet per roommate.
@@ -69,6 +70,7 @@ server/src/
   app.js               Express app: CORS, auth, routes, export, cron endpoint
   db.js                Postgres layer (Neon in production, PGlite locally/tests), schema + numbered migrations
   routes/extras.js     stats, comments, restoring deleted bills
+  routes/groceries.js  the shared house grocery list
   money.js             split maths in integer cents
   balances.js          pairwise balances, debt simplification, ledger
   routes/codes.js      emailed sign-in / sign-up / password-reset codes
