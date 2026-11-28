@@ -62,6 +62,13 @@ export default function PaymentForm({ initial = {}, onClose }) {
     }
   }
 
+  if (!others.length)
+    return (
+      <Modal title="Record a payment" onClose={onClose} footer={<button type="button" className="btn btn-primary" onClick={onClose}>OK</button>}>
+        <p className="muted">Nobody else is in {household.name} yet, so there's nobody to pay. Send your roommates the invite link from Home, and once you've let them in you can record payments to them.</p>
+      </Modal>
+    );
+
   return (
     <Modal
       title="Record a payment"

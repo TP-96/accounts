@@ -45,6 +45,7 @@ export default function Settle() {
             <div className="section-head">
               <h2>You and each roommate</h2>
             </div>
+            {bal.me.people.length === 0 && <p className="muted">No roommates here yet. Send them the invite link from Home.</p>}
             <ul className="rows">
               {bal.me.people.map(({ user: u, balanceCents: b }) => (
                 <li key={u.id} className="row with-avatar">
