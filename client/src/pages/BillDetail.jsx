@@ -36,9 +36,8 @@ export default function BillDetail() {
   const payShare = async (userId) => {
     setBusy(userId);
     try {
-      await api.post(`/bills/${b.id}/pay-share`, { userId, method: 'etransfer' });
-      const who = userId === user.id ? 'Your' : `${memberById(userId).name}'s`;
-      toast(`${who} share is marked as paid`);
+      await api.post(`/bills/${b.id}/pay-share`, { method: 'etransfer' });
+      toast('Your share is marked as paid');
       bump();
     } catch (e) {
       toast(e.message);
@@ -102,7 +101,7 @@ export default function BillDetail() {
               const isPayer = s.userId === b.paidBy;
               const outstanding = s.shareCents - s.paidCents;
               const settled = isPayer || outstanding <= 0;
-              const canPay = !settled && (s.userId === user.id || b.paidBy === user.id);
+              const canPay = !settled && s.userId === user.id;
               return (
                 <li key={s.userId} className="row with-avatar">
                   <Avatar user={{ name: s.name, color: s.color }} />
@@ -123,7 +122,7 @@ export default function BillDetail() {
                       </span>
                     ) : canPay ? (
                       <button className="btn btn-sm btn-primary" disabled={busy === s.userId} onClick={() => payShare(s.userId)}>
-                        {s.userId === user.id ? `I paid ${money(outstanding)}` : `Got ${money(outstanding)} from them`}
+                        {`I paid ${money(outstanding)}`}
                       </button>
                     ) : (
                       <span className="tag tag-due">Owes {money(outstanding)}</span>

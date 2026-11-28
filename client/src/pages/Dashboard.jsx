@@ -53,7 +53,7 @@ export default function Dashboard() {
                   <td className={`amt ${b > 0 ? 'owed' : b < 0 ? 'owe' : 'muted'}`}>{b === 0 ? '—' : money(b)}</td>
                   <td className="act">
                     {b < 0 && (
-                      <button className="btn btn-sm btn-primary" onClick={() => actions.recordPayment({ fromUser: user.id, toUser: u.id, amountCents: -b })}>
+                      <button className="btn btn-sm btn-primary" onClick={() => actions.recordPayment({ toUser: u.id, amountCents: -b })}>
                         Pay back
                       </button>
                     )}
