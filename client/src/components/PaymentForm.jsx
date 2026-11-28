@@ -54,8 +54,9 @@ export default function PaymentForm({ initial = {}, onClose }) {
     setSaving(true);
     try {
       await api.post('/payments', { toUser, amountCents: cents, method, date, note });
-      const owed = owedTo(toUser);
-      const square = owed > 0 && cents === owed;
+      // Check the fresh balance, so confetti means you're really at exactly $0 with them now.
+      const after = await api.get('/balances').catch(() => null);
+      const square = after?.me.people.find((p) => p.user.id === toUser)?.balanceCents === 0;
       const btn = document.querySelector('button[form=pay-form]');
       if (square) {
         toast(`All square with ${name(toUser)}`, { kind: 'square' });
