@@ -5,6 +5,8 @@ import { pairwiseBalances } from './balances.js';
 
 const isoDaysFromNow = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
+const monthDay = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
 export const CATEGORIES = ['rent', 'utilities', 'internet', 'groceries', 'household', 'food', 'transport', 'entertainment', 'other'];
 
 /** Validate raw input and return a normalized bill (cents + shares). */
@@ -71,7 +73,8 @@ export async function createBill(householdId, actorId, bill, { recurringId = nul
       if (s.userId === bill.paidBy || s.shareCents === 0) continue;
       await notify([s.userId], {
         type: 'bill',
-        title: `You owe ${payer.name} ${fmt(s.shareCents)} for ${bill.title}`,
+        // Repeating bills share a name month after month, so say which one this is.
+        title: `You owe ${payer.name} ${fmt(s.shareCents)} for ${bill.title}${recurringId ? `, ${monthDay(bill.date)}` : ''}`,
         body: `${actor.name} added "${bill.title}" — ${fmt(bill.amountCents)} total, paid by ${payer.name}.${bill.description ? ` Note: ${bill.description}` : ''}`,
         link: `/bills/${id}`,
         householdId,

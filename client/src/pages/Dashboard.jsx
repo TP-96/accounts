@@ -32,7 +32,7 @@ export default function Dashboard() {
   return (
     <>
       {isAdmin && household.joinRequests?.length > 0 && (
-        <div className="sheet-box" role="status" style={{ marginBottom: 20 }}>
+        <div className="sheet-box home-requests" role="status" style={{ marginBottom: 20 }}>
           <JoinRequests requests={household.joinRequests} />
         </div>
       )}

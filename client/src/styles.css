@@ -2969,3 +2969,8 @@ table.ledger {
 .also-future small {
   display: block;
 }
+
+/* The join-requests card on Home: its heading sits at the top of the box, not 26px down. */
+.home-requests .set-group:first-child {
+  margin-top: 0;
+}
