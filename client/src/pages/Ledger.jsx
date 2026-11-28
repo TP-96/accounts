@@ -64,7 +64,7 @@ export default function Ledger() {
           <label htmlFor="viewas" className="muted" style={{ fontWeight: 600 }}>
             Whose balance
           </label>
-          <select id="viewas" className="select" style={{ width: 'auto' }} value={as} onChange={(e) => set({ as: e.target.value, with: '' })}>
+          <select id="viewas" className="select" style={{ width: 'auto', maxWidth: '100%' }} value={as} onChange={(e) => set({ as: e.target.value, with: '' })}>
             {household.members.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.id === user.id ? `${m.name} (you)` : m.name}

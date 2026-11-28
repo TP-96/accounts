@@ -101,7 +101,7 @@ export default function Bills() {
       <section className="section">
         <div className="toolbar">
           <input className="input grow" type="search" placeholder="Search bills" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search bills" />
-          <select className="select" style={{ width: 'auto' }} value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+          <select className="select" style={{ width: 'auto', maxWidth: '100%' }} value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
             <option value="">All categories</option>
             {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
               <option key={k} value={k}>
