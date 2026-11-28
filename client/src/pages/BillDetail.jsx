@@ -6,6 +6,7 @@ import { useSession, useData } from '../lib/session.jsx';
 import { money, shortDate, CATEGORY_LABELS, timeAgo, today } from '../lib/format.js';
 import { useActions } from '../components/Layout.jsx';
 import { Avatar, Loading, Modal } from '../components/ui.jsx';
+import { burstFromToast, confetti } from '../lib/fx.js';
 
 const SPLIT_LABEL = { equal: 'Split equally', exact: 'Split by amount', percent: 'Split by percent', shares: 'Split by shares' };
 
@@ -37,7 +38,16 @@ export default function BillDetail() {
     setBusy(userId);
     try {
       await api.post(`/bills/${b.id}/pay-share`, { method: 'etransfer', date: today() });
-      toast('Your share is marked as paid');
+      // If that brought you to exactly $0 with whoever paid, celebrate like any other settle-up.
+      const bal = await api.get('/balances').catch(() => null);
+      const left = bal?.me.people.find((p) => p.user.id === b.paidBy)?.balanceCents;
+      if (left === 0) {
+        toast(`All square with ${payer?.name || 'them'}`, { kind: 'square' });
+        confetti();
+      } else {
+        toast('Your share is marked as paid', { kind: 'paid' });
+        burstFromToast(null, { count: 12, spread: 0.7 });
+      }
       bump();
     } catch (e) {
       toast(e.message);
