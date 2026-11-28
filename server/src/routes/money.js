@@ -268,6 +268,9 @@ r.get('/ledger', async (req, res) => {
   const perspective = req.query.as ? Number(req.query.as) : req.user.id;
   if (!(await isMember(hid(req), perspective))) return res.status(404).json({ error: 'Not a household member' });
   const withId = req.query.with ? Number(req.query.with) : null;
+  // Someone who moved out still has a ledger with you, so only check that it's a real person from this house.
+  if (withId != null && !(await q.get('SELECT 1 AS ok FROM household_members WHERE user_id = ? AND household_id = ?', Number.isInteger(withId) ? withId : 0, hid(req))))
+    return res.status(404).json({ error: 'Not a household member' });
   const from = req.query.from ? String(req.query.from) : null;
   const to = req.query.to ? String(req.query.to) : null;
   if ((from && !isIsoDate(from)) || (to && !isIsoDate(to))) throw new ValidationError('Dates must look like 2026-10-01');
@@ -280,6 +283,13 @@ r.post('/nudge', async (req, res) => {
   if (!(await isMember(hid(req), target)) || target === req.user.id) throw new ValidationError('Pick a roommate');
   const bal = (await balancesFor(hid(req), req.user.id)).people.find((p) => p.user.id === target);
   if (!bal || bal.balanceCents <= 0) throw new ValidationError("They don't owe you anything right now");
+  // One reminder a day is plenty: tapping "Remind" five times shouldn't send five alerts (and emails).
+  const recent = await q.get(
+    `SELECT 1 AS ok FROM notifications WHERE user_id = ? AND household_id = ? AND type = 'reminder' AND title LIKE ?
+        AND created_at >= to_char((now() - interval '20 hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+    target, hid(req), `Reminder: you owe ${req.user.name.replace(/[%_\\]/g, (c) => `\\${c}`)} %`
+  );
+  if (recent) return res.status(429).json({ error: `You already reminded ${bal.user.name} today. Give them a day to pay you back.` });
   await notify([target], {
     type: 'reminder',
     title: `Reminder: you owe ${req.user.name} ${fmt(bal.balanceCents)}`,
