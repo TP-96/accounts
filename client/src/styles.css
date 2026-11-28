@@ -1381,11 +1381,8 @@ table.ledger {
   gap: 12px;
 }
 @media (max-width: 480px) {
-  .scan-row {
-    flex-wrap: wrap;
-  }
-  .scan-row .btn {
-    width: 100%;
+  .scan-row .scan-icon {
+    display: none; /* keeps the scanner to one short line on phones, so the form starts higher up */
   }
 }
 .scan-icon {
@@ -2801,10 +2798,8 @@ table.ledger {
 .date-range .field {
   flex: 0 1 190px;
 }
-.date-range .input {
-  min-height: 44px;
-}
-.date-range-actions .btn {
+.date-range .input,
+.date-range .select {
   min-height: 44px;
 }
 /* iOS shows an empty date input with no height and centred text; keep it aligned like the others. */
@@ -2820,7 +2815,7 @@ table.ledger {
   font-size: 0.82rem;
 }
 @media (max-width: 640px) {
-  /* Phones: From and To side by side, the button full width under them. */
+  /* Phones: the Show menu full width, From and To side by side under it. */
   .date-range {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -2829,12 +2824,8 @@ table.ledger {
     font-size: 16px; /* 16px or more stops iOS zooming in on tap */
     padding: 0 10px;
   }
-  .date-range-actions {
-    grid-column: 1 / -1;
-  }
-  .date-range-actions .btn {
-    width: 100%;
-    justify-content: center;
+  .date-range .field:first-of-type {
+    grid-column: 1 / -1; /* "Show" gets the full width; From and To sit side by side under it */
   }
 }
 
@@ -2924,4 +2915,13 @@ table.ledger {
   .toolbar .grow {
     flex-basis: 100%;
   }
+}
+
+/* Settle up: the three steps */
+.how-to {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  line-height: 1.5;
 }

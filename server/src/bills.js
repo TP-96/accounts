@@ -1,6 +1,7 @@
 import { q, tx } from './db.js';
 import { computeShares, toCents, fmt, ValidationError, isIsoDate } from './money.js';
 import { notify, logActivity } from './notify.js';
+import { pairwiseBalances } from './balances.js';
 
 export const CATEGORIES = ['rent', 'utilities', 'internet', 'groceries', 'household', 'food', 'transport', 'entertainment', 'other'];
 
@@ -91,12 +92,7 @@ export async function getBill(householdId, billId) {
       WHERE s.bill_id = ? ORDER BY u.id`,
     billId
   );
-  // Which shares have been settled via "pay my share" payments linked to this bill.
-  const linked = await q.all(
-    'SELECT from_user, SUM(amount_cents)::int AS paid FROM payments WHERE bill_id = ? AND deleted_at IS NULL GROUP BY from_user',
-    billId
-  );
-  const paidMap = new Map(linked.map((l) => [l.from_user, l.paid]));
+  const paid = await paidBackCents(householdId, bill, shares);
   return serializeBill(bill, shares.map((s) => ({
     userId: s.user_id,
     name: s.name,
@@ -104,8 +100,57 @@ export async function getBill(householdId, billId) {
     shareCents: s.share_cents,
     percent: s.percent,
     units: s.units,
-    paidCents: s.user_id === bill.paid_by ? s.share_cents : paidMap.get(s.user_id) || 0,
+    paidCents: s.user_id === bill.paid_by ? s.share_cents : paid.get(s.user_id) || 0,
   })));
+}
+
+/**
+ * How much of each person's share of this bill has been paid back to the payer.
+ *
+ * A share counts as paid back however the money moved: "I paid" on this bill, "Pay back" on the
+ * home page, a payment recorded by hand, or the payer owing them for other bills. So the bill page
+ * always agrees with the balances: if you're all square with the payer, every bill they paid for
+ * you shows as paid back.
+ *
+ * Per person: what you still owe the payer overall is spread over the bills they paid for you,
+ * newest first, so older bills are the ones marked paid. Payments made with "I paid" on a bill
+ * count toward that bill first.
+ */
+async function paidBackCents(householdId, bill, shares) {
+  const net = await pairwiseBalances(householdId);
+  const result = new Map();
+  for (const s of shares) {
+    if (s.user_id === bill.paid_by) continue;
+    let owed = net.get(`${s.user_id}|${bill.paid_by}`) || 0;
+    if (owed <= 0) {
+      result.set(s.user_id, s.share_cents);
+      continue;
+    }
+    const theirs = await q.all(
+      `SELECT b.id, s.share_cents FROM bills b JOIN bill_shares s ON s.bill_id = b.id
+        WHERE b.household_id = ? AND b.deleted_at IS NULL AND b.paid_by = ? AND s.user_id = ?
+        ORDER BY b.date DESC, b.id DESC`,
+      householdId, bill.paid_by, s.user_id
+    );
+    const linked = await q.all(
+      `SELECT bill_id, SUM(amount_cents)::int AS paid FROM payments
+        WHERE household_id = ? AND from_user = ? AND bill_id IS NOT NULL AND deleted_at IS NULL GROUP BY bill_id`,
+      householdId, s.user_id
+    );
+    const linkedMap = new Map(linked.map((l) => [l.bill_id, l.paid]));
+    let mine = 0;
+    for (const b of theirs) {
+      const open = Math.max(0, b.share_cents - (linkedMap.get(b.id) || 0));
+      const due = Math.min(open, owed);
+      owed -= due;
+      if (b.id === bill.id) {
+        mine = due;
+        break;
+      }
+    }
+    result.set(s.user_id, s.share_cents - mine);
+  }
+  return result;
 }
 
 export function serializeBill(b, shares) {

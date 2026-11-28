@@ -37,7 +37,7 @@ export default function Layout() {
 
   const actions = {
     // Refresh the roster first so a roommate who just joined is on the form.
-    addBill: async () => { await refresh(); setBillModal({}); },
+    addBill: async (initial) => { await refresh(); setBillModal({ initial: initial?.nativeEvent ? undefined : initial }); },
     editBill: (bill, onSaved) => setBillModal({ bill, onSaved }),
     recordPayment: async (initial = {}) => { await refresh(); setPayModal(initial); },
   };
@@ -58,7 +58,7 @@ export default function Layout() {
             ))}
           </nav>
           <div className="topbar-end">
-            <button className="btn btn-primary btn-sm" onClick={actions.addBill} aria-label="Add a bill">
+            <button className="btn btn-primary btn-sm" onClick={() => actions.addBill()} aria-label="Add a bill">
               <Plus size={16} /> <span className="btn-text">Add a bill</span>
             </button>
             <Link to="/notifications" className={`bell${pathname === '/notifications' ? ' active' : ''}`} aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} title="Notifications">
@@ -83,7 +83,7 @@ export default function Layout() {
         ))}
       </nav>
 
-      {billModal && <BillForm bill={billModal.bill} onSaved={billModal.onSaved} onClose={() => setBillModal(null)} />}
+      {billModal && <BillForm bill={billModal.bill} initial={billModal.initial} onSaved={billModal.onSaved} onClose={() => setBillModal(null)} />}
       {payModal && <PaymentForm initial={payModal} onClose={() => setPayModal(null)} />}
     </ActionsCtx.Provider>
   );

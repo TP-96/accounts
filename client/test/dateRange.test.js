@@ -34,3 +34,23 @@ test('emptyRangeText names the dates that came up empty', () => {
   assert.equal(emptyRangeText('2026-10-01', ''), 'No bills or payments since Oct 1, 2026.');
   assert.equal(emptyRangeText('', '2026-11-06'), 'No bills or payments up to Nov 6, 2026.');
 });
+
+test('presets: this month, last month (across a new year), last 3 months, this year', async () => {
+  const { presetRange, whichPreset } = await import('../src/lib/dateRange.js');
+  assert.deepEqual(presetRange('month', '2026-11-28'), { from: '2026-11-01', to: '2026-11-28' });
+  assert.deepEqual(presetRange('last-month', '2026-01-15'), { from: '2025-12-01', to: '2025-12-31' });
+  assert.deepEqual(presetRange('last-month', '2028-03-02'), { from: '2028-02-01', to: '2028-02-29' });
+  assert.deepEqual(presetRange('3-months', '2026-02-10'), { from: '2025-12-01', to: '2026-02-10' });
+  assert.deepEqual(presetRange('year', '2026-11-28'), { from: '2026-01-01', to: '2026-11-28' });
+  assert.deepEqual(presetRange('all', '2026-11-28'), { from: '', to: '' });
+  assert.equal(whichPreset('', '', '2026-11-28'), 'all');
+  assert.equal(whichPreset('2026-10-01', '2026-10-31', '2026-11-28'), 'last-month');
+  assert.equal(whichPreset('2026-10-03', '2026-10-31', '2026-11-28'), 'custom');
+});
+
+test('rangeLabel spells the month out', async () => {
+  const { rangeLabel } = await import('../src/lib/dateRange.js');
+  assert.match(rangeLabel('2026-11-01', '2026-11-28'), /November 1, 2026 to November 28, 2026/);
+  assert.match(rangeLabel('2026-03-04', '2026-03-04'), /^Only March 4, 2026$/);
+  assert.match(rangeLabel('', ''), /from the start/);
+});

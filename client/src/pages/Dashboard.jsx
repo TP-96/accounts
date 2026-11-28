@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom';
-import { Plus, ArrowRight, Copy } from 'lucide-react';
+import { Plus, Copy } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { PUBLIC_URL } from '../lib/platform.js';
 import { useSession, useData } from '../lib/session.jsx';
 import { money, shortDate, timeAgo } from '../lib/format.js';
 import { useActions } from '../components/Layout.jsx';
 import { Avatar, CategoryTag, Loading } from '../components/ui.jsx';
+import { JoinRequests } from './Settings.jsx';
 
 export default function Dashboard() {
   const { user, household, toast, memberById, isAdmin } = useSession();
@@ -15,7 +16,7 @@ export default function Dashboard() {
   const { data: act } = useData('/activity');
 
   if (!bal) return <Loading />;
-  const { me, simplified } = bal;
+  const { me } = bal;
   const alone = household.members.length < 2;
   const today = new Date().toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -31,16 +32,9 @@ export default function Dashboard() {
   return (
     <>
       {isAdmin && household.joinRequests?.length > 0 && (
-        <p className="sheet-box" role="status" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-          <span>
-            {household.joinRequests.length === 1
-              ? `${household.joinRequests[0].user.name} wants to join the house.`
-              : `${household.joinRequests.length} people want to join the house.`}
-          </span>
-          <Link to="/settings?s=house" className="btn btn-sm btn-primary">
-            Review <ArrowRight size={15} />
-          </Link>
-        </p>
+        <div className="sheet-box" role="status" style={{ marginBottom: 20 }}>
+          <JoinRequests requests={household.joinRequests} />
+        </div>
       )}
       <section className="section">
         <p className="statement-meta">
@@ -105,23 +99,6 @@ export default function Dashboard() {
 
       <div className="two-col section">
         <div>
-          {simplified.length > 0 && (
-            <div style={{ marginBottom: 34 }}>
-              <div className="section-head">
-                <h2>Settle the whole house in {simplified.length} {simplified.length === 1 ? 'payment' : 'payments'}</h2>
-              </div>
-              {simplified.map((p, i) => (
-                <div className="plan-item" key={i}>
-                  <Avatar user={p.from} size="sm" />
-                  <strong>{p.from.id === user.id ? 'You' : p.from.name}</strong>
-                  <ArrowRight size={16} className="plan-arrow" aria-label="pays" />
-                  <strong>{p.to.id === user.id ? 'you' : p.to.name}</strong>
-                  <span style={{ marginLeft: 'auto', fontWeight: 700 }}>{money(p.amountCents)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
           <div className="section-head">
             <h2>Your recent bills</h2>
             <Link to="/bills">All bills</Link>
@@ -199,7 +176,7 @@ function Invite({ code, toast }) {
     <div style={{ maxWidth: 520 }}>
       <h1 style={{ marginBottom: 10 }}>Invite your roommates</h1>
       <p className="muted" style={{ marginBottom: 18 }}>
-        Send them this link or code. Once you approve them, everyone's balances show up here.
+        Send them the link below. When they sign up, you'll see them here and can let them in.
       </p>
       <div className="code-box">
         <code>{code}</code>

@@ -1,4 +1,4 @@
-import { ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useSession, useData } from '../lib/session.jsx';
 import { money, shortDate, METHOD_LABELS } from '../lib/format.js';
@@ -7,7 +7,7 @@ import MoneyTabs from '../components/MoneyTabs.jsx';
 import { Avatar, Loading } from '../components/ui.jsx';
 
 export default function Settle() {
-  const { user, memberById, toast, bump } = useSession();
+  const { user, memberById, toast, bump, isAdmin } = useSession();
   const actions = useActions();
   const { data: bal } = useData('/balances');
   const { data: pay } = useData('/payments');
@@ -32,7 +32,7 @@ export default function Settle() {
       <div className="page-head">
         <div>
           <h1>Settle up</h1>
-          <p className="muted">Paid someone back? Record it here and everyone's balance updates.</p>
+          <p className="muted">Sent a roommate money? Record it here so everyone's balance updates.</p>
         </div>
         <button className="btn btn-primary" onClick={() => actions.recordPayment()}>
           <Plus size={18} /> Record a payment
@@ -58,7 +58,7 @@ export default function Settle() {
                   <span className="row-end">
                     {b < 0 && (
                       <button className="btn btn-sm btn-primary" onClick={() => actions.recordPayment({ toUser: u.id, amountCents: -b })}>
-                        I paid {money(b)}
+                        Pay back {money(b)}
                       </button>
                     )}
                   </span>
@@ -74,7 +74,7 @@ export default function Settle() {
             {!pay ? (
               <Loading />
             ) : pay.payments.length === 0 ? (
-              <p className="muted">No payments recorded yet.</p>
+              <p className="muted">No payments recorded yet. When you pay someone back, it shows up here.</p>
             ) : (
               <ul className="rows">
                 {pay.payments.map((p) => (
@@ -91,9 +91,11 @@ export default function Settle() {
                     </span>
                     <span className="row-end">
                       <span className="row-amt">{money(p.amountCents)}</span>
-                      <button className="btn btn-sm btn-ghost icon-btn" onClick={() => remove(p)} aria-label="Remove this payment" title="Remove">
-                        <Trash2 size={16} />
-                      </button>
+                      {(isAdmin || p.fromUser === user.id || p.toUser === user.id) && (
+                        <button className="btn btn-sm btn-ghost icon-btn" onClick={() => remove(p)} aria-label="Remove this payment (if it was a mistake)" title="Remove (if it was a mistake)">
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                     </span>
                   </li>
                 ))}
@@ -104,29 +106,13 @@ export default function Settle() {
 
         <aside className="aside section">
           <div className="section-head">
-            <h2>Simplest way to clear everything</h2>
+            <h2>How settling up works</h2>
           </div>
-          <p className="faint" style={{ marginBottom: 10 }}>
-            Instead of everyone paying everyone, these payments clear every balance in the house. Send each one (e-Transfer, cash), then tap Record on the ones you sent.
-          </p>
-          {bal.simplified.length === 0 ? (
-            <p className="muted">Everyone's settled up.</p>
-          ) : (
-            bal.simplified.map((p, i) => (
-              <div className="plan-item" key={i}>
-                <Avatar user={p.from} size="sm" />
-                <strong>{name(p.from.id)}</strong>
-                <ArrowRight size={16} className="plan-arrow" aria-label="pays" />
-                <strong>{name(p.to.id).replace(/^You$/, 'you')}</strong>
-                <span style={{ marginLeft: 'auto', fontWeight: 700 }}>{money(p.amountCents)}</span>
-                {p.from.id === user.id && (
-                  <button className="btn btn-sm" onClick={() => actions.recordPayment({ toUser: p.to.id, amountCents: p.amountCents })}>
-                    Record
-                  </button>
-                )}
-              </div>
-            ))
-          )}
+          <ol className="faint how-to">
+            <li>Send the money however you like: e-Transfer, cash, anything.</li>
+            <li>Tap <strong>Pay back</strong> next to their name (or <strong>Record a payment</strong>) so Hearth knows.</li>
+            <li>Only the person who sent the money records it. If someone paid you, they record it.</li>
+          </ol>
         </aside>
       </div>
     </>

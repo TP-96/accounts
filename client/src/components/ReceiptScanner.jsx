@@ -54,11 +54,11 @@ export default function ReceiptScanner({ onResult }) {
               ? 'This happens on your device and takes a few seconds.'
               : preview
                 ? 'Filled-in fields are highlighted below. Edit anything it got wrong.'
-                : 'Snap or upload it to fill in the amount, name, date and items. Read on your device, never uploaded.'}
+                : 'Scan it and the amount, name and date fill in for you.'}
           </div>
         </div>
         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => input.current?.click()}>
-          <Camera size={16} /> {preview ? 'Scan another' : 'Scan receipt'}
+          <Camera size={16} /> {preview ? 'Scan another' : 'Scan'}
         </button>
         <input
           ref={input}

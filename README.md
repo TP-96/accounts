@@ -7,7 +7,7 @@ Bill splitting for roommates, a less janky Splitwise: unlimited bills, no ads, n
 
 ## What it does
 - **Accounts:**
-  - one account per roommate, and you ask to join a house with an invite link and a house admin approves you
+  - one account per roommate, and you ask to join a house with an invite link and a house admin lets you in (right from their Home page)
   - sign in and sign up with a 6-digit code emailed to you (no password needed), so every address is verified
   - a password is optional and secondary; forgotten passwords are reset by an emailed code
   - without email set up it falls back to email and password
@@ -29,7 +29,7 @@ Bill splitting for roommates, a less janky Splitwise: unlimited bills, no ads, n
 - **Payments:**
   - "I paid" on a bill, or record any payment
   - balances update instantly
-  - "simplify debts" shows the fewest payments that settle the whole house
+  - a bill shows who has paid back their share, however they paid (on the bill, "Pay back" on Home, or a recorded payment)
 - **Balances:** a statement showing what you owe each roommate and what each owes you, with the total underlined.
 - **Themes:** five colour palettes (Ledger green, Harbour blue, Plum, Ember, Graphite), each with light and dark versions.
 - **Bill ownership and admins:** only the person who added a bill, or a house admin, can edit, delete or restore it. Admins also manage roommates and house settings; a house always keeps at least one admin.
