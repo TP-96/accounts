@@ -60,15 +60,15 @@ r.post('/bills', async (req, res) => {
 
   if (['weekly', 'monthly'].includes(req.body.repeat)) {
     // anchorDay: a bill on the 31st repeats on the last day of shorter months, then goes back to the 31st.
-    const template = { ...req.body, date: undefined, repeat: undefined, amountCents: bill.amountCents, anchorDay: Number(bill.date.slice(8, 10)) };
+    const template = { ...req.body, date: undefined, repeat: undefined, catchUp: undefined, amountCents: bill.amountCents, anchorDay: Number(bill.date.slice(8, 10)) };
     const rec = await q.get(
       'INSERT INTO recurring_bills (household_id, template, frequency, next_date, created_by) VALUES (?, ?, ?, ?, ?) RETURNING id',
       hid(req), JSON.stringify(template), req.body.repeat, advanceDate(bill.date, req.body.repeat), req.user.id
     );
     await q.run('UPDATE bills SET recurring_id = ? WHERE id = ?', rec.id, id);
-    // Dated in the past? Add the ones already due now (the form warns about this), rather than whenever the
-    // background run next comes round, which left "next on Oct 1" showing in November for up to 10 minutes.
-    if (rec && advanceDate(bill.date, req.body.repeat) <= todayIso()) await runRecurring();
+    // Dated in the past? The app's form lists the ones already due and asks for them now (catchUp), rather
+    // than leaving them to the background run, which showed "next on Oct 1" in November for up to 10 minutes.
+    if (req.body.catchUp && advanceDate(bill.date, req.body.repeat) <= todayIso()) await runRecurring();
   }
   res.status(201).json({ bill: await getBill(hid(req), id) });
 });

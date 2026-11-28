@@ -192,6 +192,7 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
       splitType,
       amountCents: totalCents,
       repeat: editing ? undefined : repeat,
+      catchUp: !editing && repeat !== 'none' ? true : undefined, // add any already-due repeats now (the form says so)
       alsoFuture: series ? alsoFuture : undefined,
       participants: rows
         .filter((r) => r.on)

@@ -254,7 +254,7 @@ test('bills 32: a repeating bill dated in the past adds the ones already due str
   const { people: [p] } = await house(1);
   const d = new Date();
   const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 2, 1)).toISOString().slice(0, 10);
-  const r = await p.c.post('/bills', { title: 'Rent', amountCents: 10000, paidBy: p.id, date: start, repeat: 'monthly', participants: [{ userId: p.id }] });
+  const r = await p.c.post('/bills', { title: 'Rent', amountCents: 10000, paidBy: p.id, date: start, repeat: 'monthly', catchUp: true, participants: [{ userId: p.id }] });
   assert.equal(r.status, 201);
   const dates = (await p.c.get('/bills')).data.bills.filter((b) => b.title === 'Rent').map((b) => b.date);
   assert.equal(dates.length, 3, `expected 3 bills, got ${dates.join(', ')}`);
