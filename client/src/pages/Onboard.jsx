@@ -121,7 +121,8 @@ function PendingJoins() {
 
 /** Shown when you're signed in but not in any house yet. */
 export default function Onboard() {
-  const { user, refresh } = useSession();
+  const { user, refresh, pendingJoins } = useSession();
+  const waiting = pendingJoins?.length > 0;
   return (
     <div style={{ maxWidth: 520, margin: '0 auto', padding: '40px 16px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 }}>
@@ -138,10 +139,17 @@ export default function Onboard() {
           </button>
         </div>
       </div>
-      <h1>Hi {user.name}, let's set up your house</h1>
-      <p className="muted" style={{ margin: '10px 0 28px' }}>
-        One person starts the house and sends everyone else an invite link. Everyone else uses the link (or its code) to join.
-      </p>
+      {waiting ? (
+        // Already asked to join: don't tell them to "set up a house", which reads like they did something wrong.
+        <h1 style={{ marginBottom: 28 }}>Hi {user.name}, you're nearly in</h1>
+      ) : (
+        <>
+          <h1>Hi {user.name}, let's set up your house</h1>
+          <p className="muted" style={{ margin: '10px 0 28px' }}>
+            One person starts the house and sends everyone else an invite link. Everyone else uses the link (or its code) to join.
+          </p>
+        </>
+      )}
 
       <JoinOrCreate />
     </div>

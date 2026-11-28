@@ -2923,3 +2923,17 @@ table.ledger {
   gap: 8px;
   line-height: 1.5;
 }
+
+/* Requests to join: long emails get cut off instead of running under the buttons, and on phones the
+   "Let in" / "Turn down" buttons get their own line with their words showing, not just a tick and a cross. */
+.join-request .row-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .join-request .member-actions {
+    grid-column: 2 / -1;
+    gap: 8px;
+  }
+}

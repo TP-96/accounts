@@ -18,6 +18,13 @@ const MERCHANTS = [
   ['Alectra', 'utilities'], ['Hydro One', 'utilities'], ['Toronto Hydro', 'utilities'], ['Enbridge', 'utilities'], ['Hamilton Water', 'utilities'],
   ['Rogers', 'internet'], ['Bell', 'internet'], ['Telus', 'internet'], ['Fido', 'internet'], ['Virgin Plus', 'internet'],
   ['Freedom Mobile', 'internet'], ['TekSavvy', 'internet'], ['Cogeco', 'internet'],
+  // Other provinces, so receipts from Quebec and out west fill in too.
+  ['Shoppers', 'household'], ['Pharmaprix', 'household'], ['Jean Coutu', 'household'], ['London Drugs', 'household'],
+  ['IGA', 'groceries'], ['Maxi', 'groceries'], ['Provigo', 'groceries'], ['Superstore', 'groceries'],
+  ['Save-On-Foods', 'groceries'], ['Thrifty Foods', 'groceries'], ['Co-op', 'groceries'], ['Foodland', 'groceries'],
+  ['Hydro-Québec', 'utilities'], ['Hydro Ottawa', 'utilities'], ['BC Hydro', 'utilities'], ['FortisBC', 'utilities'], ['ENMAX', 'utilities'], ['EPCOR', 'utilities'],
+  ['Vidéotron', 'internet'], ['Eastlink', 'internet'], ['Shaw', 'internet'], ['Koodo', 'internet'], ['Public Mobile', 'internet'],
+  ['SAQ', 'entertainment'], ['BC Liquor', 'entertainment'],
   ['LCBO', 'entertainment'], ['The Beer Store', 'entertainment'], ['Cineplex', 'entertainment'],
   ['Esso', 'transport'], ['Petro-Canada', 'transport'], ['Shell', 'transport'], ['Presto', 'transport'], ['Uber', 'transport'], ['Lyft', 'transport'],
 ];
@@ -86,7 +93,7 @@ function lev(a, b) {
   return dp[a.length][b.length];
 }
 
-const letters = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
+const letters = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, ''); // é -> e
 // Undo look-alike characters OCR swaps in shop names (C0STC0, Walrnart, 5HELL).
 const lookalike = (s) =>
   s.toLowerCase().replace(/0/g, 'o').replace(/[1|!]/g, 'l').replace(/5/g, 's').replace(/8/g, 'b').replace(/rn/g, 'm').replace(/vv/g, 'w');
