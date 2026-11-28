@@ -46,6 +46,10 @@ function client() {
     use: (id) => { house = id; },
   };
 }
+/** The admin lets in everyone waiting to join the house they're looking at (joining needs an admin's OK). */
+async function approve(admin) {
+  for (const j of (await admin.get('/me')).data.household.joinRequests || []) assert.equal((await admin.post(`/household/requests/${j.id}/approve`)).status, 200);
+}
 const signUp = async (c, name) => (await c.post('/auth/register', { name, email: `${name.toLowerCase()}@h.test`, password: 'password1' })).data.user;
 
 
@@ -55,6 +59,7 @@ test('grocery list: shared within a house, private to it', async () => {
   const flat = (await maya.post('/household', { name: 'Flat' })).data.household;
   const J = await signUp(jon, 'Jon');
   await jon.post('/household/join', { code: flat.inviteCode });
+  await approve(maya);
   await signUp(sam, 'Sam');
   const other = (await sam.post('/household', { name: 'Elsewhere' })).data.household;
 

@@ -70,8 +70,9 @@ r.get('/me', async (req, res) => {
   if (!req.user) return res.json({ user: null, household: null, emailEnabled: emailEnabled() });
   res.json({
     user: publicUser(req.user),
-    household: await householdPayload(req.user.household_id),
+    household: await householdPayload(req.user.household_id, req.user.id),
     households: await myHouseholds(req.user.id),
+    pendingJoins: await myPendingJoins(req.user.id),
     emailEnabled: emailEnabled(),
   });
 });
@@ -141,7 +142,7 @@ r.post('/household/members/:id/remove', requireHousehold, async (req, res) => {
     link: '/bills',
     householdId: hid,
   });
-  res.json({ ok: true, household: self ? null : await householdPayload(hid) });
+  res.json({ ok: true, household: self ? null : await householdPayload(hid, req.user.id) });
 });
 
 /** Is this person an admin of this house? */
@@ -176,21 +177,80 @@ async function myHouseholds(userId) {
   ).map((h) => ({ id: h.id, name: h.name, color: h.color || COLORS[0], members: h.members, unread: h.unread }));
 }
 
-async function householdPayload(id) {
+async function householdPayload(id, viewerId = null) {
   if (!id) return null;
   const h = await q.get('SELECT * FROM households WHERE id = ?', id);
   const members = await q.all('SELECT id, name, email, color, etransfer, role FROM active_members WHERE household_id = ? ORDER BY id', id);
   // People who moved out: kept so old bills and the ledger still show their names.
   const formerMembers = await q.all('SELECT id, name, color FROM former_members WHERE household_id = ? ORDER BY id', id);
-  return { id: h.id, name: h.name, color: h.color || COLORS[0], inviteCode: h.invite_code, currency: h.currency, members, formerMembers };
+  const payload = { id: h.id, name: h.name, color: h.color || COLORS[0], inviteCode: h.invite_code, currency: h.currency, members, formerMembers };
+  // Only admins see who is waiting to be let in (they're the ones who decide).
+  if (viewerId && members.some((m) => m.id === viewerId && m.role === 'admin')) payload.joinRequests = await pendingRequests(id);
+  return payload;
 }
 
+/** People waiting for an admin to let them into this house, oldest first. */
+async function pendingRequests(householdId) {
+  return (
+    await q.all(
+      `SELECT j.id, j.created_at, u.id AS user_id, u.name, u.email, u.color FROM join_requests j JOIN users u ON u.id = j.user_id
+        WHERE j.household_id = ? AND j.status = 'pending' ORDER BY j.id`,
+      householdId
+    )
+  ).map((j) => ({ id: j.id, requestedAt: j.created_at, user: { id: j.user_id, name: j.name, email: j.email, color: j.color } }));
+}
+
+/** Houses this person has asked to join and is still waiting on. */
+async function myPendingJoins(userId) {
+  return (
+    await q.all(
+      `SELECT j.id, j.created_at, h.id AS house_id, h.name, h.color FROM join_requests j JOIN households h ON h.id = j.household_id
+        WHERE j.user_id = ? AND j.status = 'pending' ORDER BY j.id`,
+      userId
+    )
+  ).map((j) => ({ id: j.id, requestedAt: j.created_at, house: { id: j.house_id, name: j.name, color: j.color || COLORS[0] } }));
+}
+
+const activeAdmins = async (householdId) =>
+  (await q.all("SELECT user_id FROM household_members WHERE household_id = ? AND left_at IS NULL AND role = 'admin'", householdId)).map((m) => m.user_id);
+
+/**
+ * Use an invite code. Returns null if no house has it, otherwise the house with one of:
+ *  - already: they're in it already
+ *  - pending: they now have (or already had) a request waiting for an admin
+ *  - neither: they joined straight away, which only happens when nobody lives there any more
+ *    (no admin is left to approve, e.g. rejoining a house everyone else has moved out of)
+ */
 export async function joinHousehold(user, code) {
-  const h = await q.get('SELECT * FROM households WHERE invite_code = ?', code.trim().toUpperCase());
+  const h = await q.get('SELECT * FROM households WHERE invite_code = ?', String(code).trim().toUpperCase());
   if (!h) return null;
   const already = await q.get('SELECT 1 AS ok FROM household_members WHERE user_id = ? AND household_id = ? AND left_at IS NULL', user.id, h.id);
   if (already) return { ...h, already: true };
-  const others = (await q.all('SELECT id FROM active_members WHERE household_id = ?', h.id)).map((m) => m.id);
+  const anyone = await q.get('SELECT 1 AS ok FROM household_members WHERE household_id = ? AND left_at IS NULL', h.id);
+  if (!anyone) {
+    await addMember(user, h);
+    return h;
+  }
+  const req = await q.get(
+    `INSERT INTO join_requests (household_id, user_id) VALUES (?, ?)
+     ON CONFLICT (household_id, user_id) WHERE status = 'pending' DO NOTHING RETURNING id`,
+    h.id, user.id
+  );
+  if (req) {
+    await notify(await activeAdmins(h.id), {
+      type: 'member',
+      title: `${user.name} wants to join ${h.name}`,
+      body: 'They used the invite code. Approve them in Settings → House before they can see or add anything.',
+      link: '/settings?s=house',
+      householdId: h.id,
+    });
+  }
+  return { ...h, pending: true };
+}
+
+/** Make someone a member (after approval, or straight away into an empty house). The approver isn't told what they just did. */
+async function addMember(user, h, approverId = null) {
+  const others = (await q.all('SELECT id FROM active_members WHERE household_id = ?', h.id)).map((m) => m.id).filter((id) => id !== approverId);
   await q.run(
     `INSERT INTO household_members (user_id, household_id) VALUES (?, ?)
      ON CONFLICT (user_id, household_id) DO UPDATE SET left_at = NULL, joined_at = now_iso(), role = 'member'`,
@@ -200,7 +260,6 @@ export async function joinHousehold(user, code) {
   await ensureAdmin(h.id); // e.g. rejoining a house everyone else has left
   await logActivity(h.id, user.id, 'member.joined', `${user.name} joined the house`);
   await notify(others, { type: 'member', title: `${user.name} joined ${h.name}`, body: 'You can now split bills with them.', link: '/', householdId: h.id });
-  return h;
 }
 
 // You can belong to several houses. Each new one gets its own accent colour so they're easy to tell apart.
@@ -213,14 +272,50 @@ r.post('/household', requireUser, async (req, res) => {
   await q.run("INSERT INTO household_members (user_id, household_id, role) VALUES (?, ?, 'admin')", req.user.id, h.id);
   await q.run('UPDATE users SET household_id = ? WHERE id = ?', h.id, req.user.id);
   await logActivity(h.id, req.user.id, 'household.created', `${req.user.name} created ${name}`);
-  res.status(201).json({ household: await householdPayload(h.id) });
+  res.status(201).json({ household: await householdPayload(h.id, req.user.id) });
 });
 
 r.post('/household/join', requireUser, async (req, res) => {
   const h = await joinHousehold(req.user, String(req.body.code || ''));
   if (!h) return res.status(404).json({ error: 'No household found with that code' });
   if (h.already) return res.status(409).json({ error: `You're already in ${h.name}` });
-  res.json({ household: await householdPayload(h.id) });
+  if (h.pending) return res.status(202).json({ pending: true, house: { id: h.id, name: h.name }, pendingJoins: await myPendingJoins(req.user.id) });
+  res.json({ household: await householdPayload(h.id, req.user.id) });
+});
+
+/* ---------- Join requests: an admin lets people in (or doesn't) ---------- */
+
+async function decide(req, res, approve) {
+  const hid = req.user.household_id;
+  if (!(await isAdmin(hid, req.user.id))) return adminOnly(res, approve ? 'let someone into the house' : 'turn down a request to join');
+  const id = Number(req.params.id);
+  // Claim the request in one step so two admins clicking at once can't both act on it.
+  const jr = await q.get(
+    "UPDATE join_requests SET status = ?, decided_at = now_iso(), decided_by = ? WHERE id = ? AND household_id = ? AND status = 'pending' RETURNING user_id",
+    approve ? 'approved' : 'rejected', req.user.id, Number.isInteger(id) ? id : 0, hid
+  );
+  if (!jr) return res.status(404).json({ error: 'That request is no longer waiting. Someone may have already answered it.' });
+  const [h, who] = [await q.get('SELECT * FROM households WHERE id = ?', hid), await getUser(jr.user_id)];
+  if (approve) {
+    await addMember(who, h, req.user.id);
+    await notify([who.id], { type: 'member', title: `You're in ${h.name}`, body: `${req.user.name} approved your request to join.`, link: '/', householdId: hid });
+  } else {
+    await notify([who.id], { type: 'member', title: `Your request to join ${h.name} was turned down`, body: 'Ask a roommate there if you think this was a mistake.', link: null });
+  }
+  res.json({ household: await householdPayload(hid, req.user.id) });
+}
+r.post('/household/requests/:id/approve', requireHousehold, (req, res) => decide(req, res, true));
+r.post('/household/requests/:id/reject', requireHousehold, (req, res) => decide(req, res, false));
+
+/** Take back your own request to join. */
+r.delete('/join-requests/:id', requireUser, async (req, res) => {
+  const id = Number(req.params.id);
+  const done = await q.run(
+    "UPDATE join_requests SET status = 'cancelled', decided_at = now_iso(), decided_by = ? WHERE id = ? AND user_id = ? AND status = 'pending'",
+    req.user.id, Number.isInteger(id) ? id : 0, req.user.id
+  );
+  if (!done.affectedRows) return res.status(404).json({ error: 'That request is no longer waiting' });
+  res.json({ pendingJoins: await myPendingJoins(req.user.id) });
 });
 
 r.patch('/household', requireHousehold, async (req, res) => {
@@ -229,7 +324,7 @@ r.patch('/household', requireHousehold, async (req, res) => {
   if (name) await q.run('UPDATE households SET name = ? WHERE id = ?', name.slice(0, 60), req.user.household_id);
   if (HOUSE_COLORS.includes(req.body.color)) await q.run('UPDATE households SET color = ? WHERE id = ?', req.body.color, req.user.household_id);
   if (req.body.regenerateCode) await q.run('UPDATE households SET invite_code = ? WHERE id = ?', newCode(), req.user.household_id);
-  res.json({ household: await householdPayload(req.user.household_id) });
+  res.json({ household: await householdPayload(req.user.household_id, req.user.id) });
 });
 
 /** Admins can make other roommates admins, or step someone back down (a house always keeps at least one). */
@@ -255,7 +350,7 @@ r.post('/household/members/:id/role', requireHousehold, async (req, res) => {
         householdId: hid,
       });
   }
-  res.json({ household: await householdPayload(hid) });
+  res.json({ household: await householdPayload(hid, req.user.id) });
 });
 
 export default r;

@@ -6,7 +6,7 @@ import { setHouse } from './house.js';
 const SessionCtx = createContext(null);
 
 export function SessionProvider({ children }) {
-  const [state, setState] = useState({ loading: true, user: null, household: null, households: [], emailEnabled: false });
+  const [state, setState] = useState({ loading: true, user: null, household: null, households: [], pendingJoins: [], emailEnabled: false });
   const [version, setVersion] = useState(0); // bump to refetch data everywhere
   const [unread, setUnread] = useState(0);
   const [toasts, setToasts] = useState([]);
@@ -22,11 +22,11 @@ export function SessionProvider({ children }) {
       if (data.household?.color) root.style.setProperty('--house', data.household.color);
       else root.style.removeProperty('--house');
       // Skip the update when nothing changed, so a background refresh never re-renders everything.
-      const key = JSON.stringify([data.user, data.household, data.households]);
+      const key = JSON.stringify([data.user, data.household, data.households, data.pendingJoins]);
       if (key === lastKey.current) setState((s) => (s.loading ? { ...s, loading: false } : s));
       else {
         lastKey.current = key;
-        setState({ loading: false, user: data.user, household: data.household, households: data.households || [], emailEnabled: data.emailEnabled });
+        setState({ loading: false, user: data.user, household: data.household, households: data.households || [], pendingJoins: data.pendingJoins || [], emailEnabled: data.emailEnabled });
       }
     } catch {
       setState((s) => ({ ...s, loading: false }));

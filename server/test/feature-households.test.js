@@ -1,7 +1,7 @@
 // Houses: creating, joining, invite codes, admins, moving out, and belonging to several houses.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { R, person, house, addBill, client } from './harness.js';
+import { R, person, house, addBill, client, approveAll } from './harness.js';
 
 test('houses 1: whoever creates a house is its admin and gets an 8-character invite code', async () => {
   const p = await person();
@@ -28,8 +28,8 @@ test('houses 3: invite codes work in any case and with stray spaces', async () =
   const j = await person();
   const messy = R.bool() ? h.inviteCode.toLowerCase() : `  ${h.inviteCode}  `;
   const r = await j.c.post('/household/join', { code: messy });
-  assert.equal(r.status, 200);
-  assert.equal(r.data.household.members.length, 2);
+  assert.equal(r.status, 202);
+  assert.equal(r.data.house.id, h.id);
 });
 
 test('houses 4: a wrong code is not found, and joining twice is refused', async () => {
@@ -56,7 +56,7 @@ test('houses 6: a new invite code stops the old one working', async () => {
   assert.notEqual(fresh, h.inviteCode);
   const late = await person();
   assert.equal((await late.c.post('/household/join', { code: h.inviteCode })).status, 404);
-  assert.equal((await late.c.post('/household/join', { code: fresh })).status, 200);
+  assert.equal((await late.c.post('/household/join', { code: fresh })).status, 202);
 });
 
 test('houses 7: admins can promote; the last admin cannot step down', async () => {
@@ -135,10 +135,11 @@ test('houses 14: you can rejoin a house after moving out', async () => {
   const b = people[1];
   await b.c.post(`/household/members/${b.id}/remove`);
   b.c.use(null);
-  const r = await b.c.post('/household/join', { code: h.inviteCode });
-  assert.equal(r.status, 200);
-  assert.ok(r.data.household.members.some((m) => m.id === b.id));
-  assert.ok(!r.data.household.formerMembers.some((m) => m.id === b.id));
+  assert.equal((await b.c.post('/household/join', { code: h.inviteCode })).status, 202);
+  await approveAll(people[0]);
+  const back = (await people[0].c.get('/me')).data.household;
+  assert.ok(back.members.some((m) => m.id === b.id));
+  assert.ok(!back.formerMembers.some((m) => m.id === b.id));
 });
 
 test('houses 15: anyone signed out cannot create or join a house', async () => {

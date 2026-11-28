@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Bell, Copy, Database, Download, Home, KeyRound, LogOut, Palette, RefreshCw, Shield, ShieldOff, User, UserMinus } from 'lucide-react';
+import { Bell, Check, Copy, Database, Download, Home, KeyRound, LogOut, Palette, RefreshCw, Shield, ShieldOff, User, UserMinus, X } from 'lucide-react';
 import { api, downloadExport } from '../lib/api.js';
 import { PUBLIC_URL } from '../lib/platform.js';
 import { useSession, usePalette, PALETTES } from '../lib/session.jsx';
@@ -25,6 +25,50 @@ async function copyText(text, toast, done) {
   } catch {
     toast('Copy it from the box instead');
   }
+}
+
+/** People who used the invite code and are waiting for an admin to let them in. */
+function JoinRequests({ requests }) {
+  const { refresh, bump, toast } = useSession();
+  const [busy, setBusy] = useState(null);
+  const answer = async (j, approve) => {
+    setBusy(j.id);
+    try {
+      await api.post(`/household/requests/${j.id}/${approve ? 'approve' : 'reject'}`);
+      toast(approve ? `${j.user.name} is in the house` : `Turned down ${j.user.name}`);
+      await refresh();
+      if (approve) bump();
+    } catch (e) {
+      toast(e.message);
+      await refresh();
+    }
+    setBusy(null);
+  };
+  return (
+    <>
+      <div className="set-group" id="join-requests">Waiting to join ({requests.length})</div>
+      <ul className="rows" style={{ marginBottom: 8 }}>
+        {requests.map((j) => (
+          <li key={j.id} className="row with-avatar member-row">
+            <Avatar user={j.user} />
+            <span className="row-main">
+              <span className="row-title">{j.user.name}</span>
+              <span className="row-meta">{j.user.email}</span>
+            </span>
+            <span className="row-end member-actions">
+              <button className="btn btn-sm btn-primary" disabled={busy === j.id} onClick={() => answer(j, true)} aria-label={`Approve ${j.user.name}`}>
+                <Check size={15} /> <span className="hide-xs">Approve</span>
+              </button>
+              <button className="btn btn-sm btn-ghost" disabled={busy === j.id} onClick={() => answer(j, false)} aria-label={`Turn down ${j.user.name}`}>
+                <X size={15} /> <span className="hide-xs">Turn down</span>
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="faint admin-note">They can't see or add anything in this house until you approve them.</p>
+    </>
+  );
 }
 
 /** One setting: what it is on the left, the control on the right (stacked on phones). */
@@ -246,8 +290,10 @@ function HouseSettings() {
           : `Admins (${household.members.filter((m) => m.role === 'admin').map((m) => m.name).join(', ')}) can fix anyone's bills, remove roommates and change the house's settings.`}
       </p>
 
+      {isAdmin && household.joinRequests?.length > 0 && <JoinRequests requests={household.joinRequests} />}
+
       <div className="set-group">Invite</div>
-      <Row title="Invite a roommate" hint="Send them this link. They sign up and land in this house." stack>
+      <Row title="Invite a roommate" hint="Send them this link. They sign up and ask to join, then an admin approves them." stack>
         <div className="code-box">
           <code>{household.inviteCode}</code>
           <button className="btn btn-sm" onClick={() => copyText(inviteLink, toast, 'Invite link copied')}>

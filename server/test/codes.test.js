@@ -35,6 +35,11 @@ function client() {
   };
   return { get: (u) => call('GET', u), post: (u, b) => call('POST', u, b || {}), patch: (u, b) => call('PATCH', u, b) };
 }
+/** The admin lets in everyone waiting to join the house they're looking at (joining needs an admin's OK). */
+async function approve(admin) {
+  for (const j of (await admin.get('/me')).data.household.joinRequests || []) assert.equal((await admin.post(`/household/requests/${j.id}/approve`)).status, 200);
+}
+
 // Newest code emailed to an address (the subject starts with the 6 digits).
 const lastCode = (to) => [...mailbox].reverse().find((m) => m.to === to)?.subject.slice(0, 6);
 // Skip the 30-second wait between requests for one address.
@@ -60,6 +65,10 @@ test('sign up with an emailed code: no password, address verified, invite joins 
   await jon.post('/auth/code/request', { mode: 'register', name: 'Jon', email: 'jon@t.test', inviteCode: household.inviteCode });
   const r = await jon.post('/auth/code/verify', { mode: 'register', email: 'jon@t.test', code: lastCode('jon@t.test') });
   assert.equal(r.status, 201);
+  const waiting = (await jon.get('/me')).data;
+  assert.equal(waiting.household, null, 'the invite asks to join; an admin has to let Jon in');
+  assert.equal(waiting.pendingJoins[0].house.name, 'Test house');
+  await approve(maya);
   assert.equal((await jon.get('/me')).data.household.members.length, 2);
 
   // Can't make a second account with the same address.

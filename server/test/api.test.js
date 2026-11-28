@@ -28,6 +28,11 @@ after(async () => {
   await close();
 });
 
+/** The admin lets in everyone waiting to join the house they're looking at (joining needs an admin's OK). */
+async function approve(admin) {
+  for (const j of (await admin.get('/me')).data.household.joinRequests || []) assert.equal((await admin.post(`/household/requests/${j.id}/approve`)).status, 200);
+}
+
 /** Tiny cookie-jar client per user. */
 function client() {
   let cookie = '';
@@ -73,10 +78,13 @@ test('full roommate flow: bills, payments, balances, ledger, export', async () =
   const A = (await a.post('/auth/register', { name: 'Alex', email: 'alex@x.com', password: 'password1' })).data.user;
   const h = (await a.post('/household', { name: 'Maple St' })).data.household;
   const B = (await b.post('/auth/register', { name: 'Bea', email: 'bea@x.com', password: 'password1', inviteCode: h.inviteCode })).data.user;
+  assert.equal((await b.get('/me')).data.household, null, "Bea can't see the house until an admin lets her in");
+  await approve(a);
   await c.post('/auth/register', { name: 'Cam', email: 'cam@x.com', password: 'password1' });
   const joined = await c.post('/household/join', { code: h.inviteCode.toLowerCase() });
-  assert.equal(joined.status, 200);
-  const C = joined.data.household.members.find((m) => m.name === 'Cam');
+  assert.equal(joined.status, 202, 'joining waits for an admin');
+  await approve(a);
+  const C = (await c.get('/me')).data.household.members.find((m) => m.name === 'Cam');
 
   // Duplicate email and wrong password are rejected.
   assert.equal((await client().post('/auth/register', { name: 'X', email: 'ALEX@x.com', password: 'password1' })).status, 409);
@@ -92,9 +100,9 @@ test('full roommate flow: bills, payments, balances, ledger, export', async () =
 
   // Bea and Cam got notified; Alex (creator & payer) did not.
   const bn = (await b.get('/notifications')).data;
-  assert.equal(bn.unread, 2); // "Cam joined" + the hydro bill
+  assert.equal(bn.unread, 3); // "You're in Maple St" + "Cam joined" + the hydro bill
   assert.match(bn.notifications[0].title, /You owe Alex \$50\.00 for Hydro/);
-  assert.equal((await a.get('/notifications')).data.unread, 2); // only "Bea/Cam joined" notices for Alex
+  assert.equal((await a.get('/notifications')).data.unread, 2); // only "Bea/Cam wants to join" notices for Alex
   assert.ok((await a.get('/notifications')).data.notifications.every((n) => n.type === 'member'));
 
   // Bea pays $60 groceries, only Bea & Cam, 75/25 by percent.
@@ -238,6 +246,7 @@ test('moving out; and nobody can reset another roommate\'s password', async () =
   const A = (await a.post('/auth/register', { name: 'Ana', email: 'ana@x.com', password: 'password1' })).data.user;
   const h = (await a.post('/household', { name: 'Elm' })).data.household;
   const B = (await b.post('/auth/register', { name: 'Ben', email: 'ben@x.com', password: 'password1', inviteCode: h.inviteCode })).data.user;
+  await approve(a);
 
   // Roommates cannot reset each other's passwords: the old reset-link routes are gone.
   assert.equal((await a.post(`/household/members/${B.id}/reset-link`)).status, 404);
@@ -278,6 +287,7 @@ test('new features: shares bills, comments, restore, e-Transfer, stats', async (
   const A = (await a.post('/auth/register', { name: 'Ivy', email: 'ivy@x.com', password: 'password1' })).data.user;
   const h = (await a.post('/household', { name: 'Oak' })).data.household;
   const B = (await b.post('/auth/register', { name: 'Kai', email: 'kai@x.com', password: 'password1', inviteCode: h.inviteCode })).data.user;
+  await approve(a);
   const thisMonth = new Date().toISOString().slice(0, 7);
 
   // Shares: Ivy 2 shares, Kai 1 share of $90.

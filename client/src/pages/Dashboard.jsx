@@ -8,7 +8,7 @@ import { useActions } from '../components/Layout.jsx';
 import { Avatar, CategoryTag, Loading } from '../components/ui.jsx';
 
 export default function Dashboard() {
-  const { user, household, toast, memberById } = useSession();
+  const { user, household, toast, memberById, isAdmin } = useSession();
   const actions = useActions();
   const { data: bal } = useData('/balances');
   const { data: bills } = useData('/bills?mine=1');
@@ -30,6 +30,18 @@ export default function Dashboard() {
 
   return (
     <>
+      {isAdmin && household.joinRequests?.length > 0 && (
+        <p className="sheet-box" role="status" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <span>
+            {household.joinRequests.length === 1
+              ? `${household.joinRequests[0].user.name} wants to join the house.`
+              : `${household.joinRequests.length} people want to join the house.`}
+          </span>
+          <Link to="/settings?s=house" className="btn btn-sm btn-primary">
+            Review <ArrowRight size={15} />
+          </Link>
+        </p>
+      )}
       <section className="section">
         <p className="statement-meta">
           <strong>{user.name}'s statement</strong>, {today}
@@ -187,7 +199,7 @@ function Invite({ code, toast }) {
     <div style={{ maxWidth: 520 }}>
       <h1 style={{ marginBottom: 10 }}>Invite your roommates</h1>
       <p className="muted" style={{ marginBottom: 18 }}>
-        Send them this link or code. Once they've joined, everyone's balances show up here.
+        Send them this link or code. Once you approve them, everyone's balances show up here.
       </p>
       <div className="code-box">
         <code>{code}</code>
