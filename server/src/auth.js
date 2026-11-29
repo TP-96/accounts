@@ -87,7 +87,8 @@ export async function loadUser(req, _res, next) {
       let user = await q.get('SELECT * FROM users WHERE id = ?', uid);
       // A password change or reset ends sessions started before it (same-second tokens, like the new one, still count).
       const iat = jwt.decode(download || token)?.iat || 0;
-      if (user?.sessions_after && iat < Math.floor(Date.parse(user.sessions_after) / 1000)) user = null;
+      if (user?.deleted_at) user = null;
+      else if (user?.sessions_after && iat < Math.floor(Date.parse(user.sessions_after) / 1000)) user = null;
       if (user) {
         // Which house this request is about: the one the app asks for (X-Household header, or ?house= for
         // plain downloads), if the person belongs to it; otherwise the house they last used.

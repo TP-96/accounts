@@ -40,7 +40,7 @@ async function request(method, url, body) {
 
   // Native apps keep the session token themselves (web uses an httpOnly cookie).
   if (data?.token) await setToken(data.token);
-  if (url === '/auth/logout') {
+  if (url === '/auth/logout' || url === '/me/delete') {
     await setToken(null);
     setHouse(null);
   }

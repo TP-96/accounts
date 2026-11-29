@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Bell, Check, Copy, Database, Download, Home, KeyRound, LogOut, Palette, RefreshCw, Shield, ShieldOff, User, UserMinus, X } from 'lucide-react';
+import { Bell, Check, Copy, Database, Download, Home, KeyRound, LogOut, Palette, RefreshCw, Shield, ShieldOff, Trash2, User, UserMinus, X } from 'lucide-react';
 import { api, downloadExport } from '../lib/api.js';
 import { PUBLIC_URL } from '../lib/platform.js';
 import { useSession, usePalette, PALETTES } from '../lib/session.jsx';
@@ -199,7 +199,89 @@ function Profile() {
           ))}
         </div>
       </Row>
+      <DeleteAccount />
     </section>
+  );
+}
+
+/** Delete your own account, after typing DELETE (and your password, if you have one). */
+function DeleteAccount() {
+  const { user, households, refresh } = useSession();
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const ready = confirm.trim().toUpperCase() === 'DELETE' && (!user.hasPassword || password);
+  const houses = households || [];
+
+  const close = () => {
+    setOpen(false);
+    setConfirm('');
+    setPassword('');
+    setError(null);
+  };
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!ready || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post('/me/delete', { confirm: confirm.trim(), password });
+      await refresh();
+    } catch (err) {
+      setError(err);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="set-group">Danger zone</div>
+      <Row title="Delete your account" hint="Removes your sign-in for good. You need to be all square with everyone first.">
+        <button type="button" className="btn btn-danger" onClick={() => setOpen(true)}>
+          <Trash2 size={16} /> Delete account
+        </button>
+      </Row>
+      {open && (
+        <Modal
+          title="Delete your account?"
+          onClose={close}
+          footer={
+            <>
+              <button className="btn btn-ghost" onClick={close}>
+                Cancel
+              </button>
+              <button className="btn btn-danger" form="delete-account" disabled={!ready || busy}>
+                {busy ? 'Deleting…' : 'Delete my account'}
+              </button>
+            </>
+          }
+        >
+          <form id="delete-account" className="form-grid" onSubmit={submit}>
+            <p>
+              You'll move out of {houses.length === 1 ? houses[0].name : houses.length ? `all ${houses.length} of your houses` : 'Hearth'} and can't sign in as{' '}
+              <strong>{user.email}</strong> again. This can't be undone.
+            </p>
+            <p className="note">
+              Past bills and payments stay with your name on them so your roommates' records still add up, and they can no longer be changed. If you're a house's only
+              admin, the roommate who's been there longest takes over.
+            </p>
+            {user.hasPassword && (
+              <label className="field">
+                <span>Your password</span>
+                <input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </label>
+            )}
+            <label className="field">
+              <span>Type DELETE to confirm</span>
+              <input className="input" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoCapitalize="characters" autoComplete="off" />
+            </label>
+            <ErrorNote error={error} />
+          </form>
+        </Modal>
+      )}
+    </>
   );
 }
 

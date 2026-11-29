@@ -232,6 +232,11 @@ const MIGRATIONS = [
     // Changing or resetting your password signs out every other phone and browser: sessions made before this are refused.
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS sessions_after TEXT`,
   ],
+  [
+    10,
+    // Deleting your account: the row stays so old bills keep their names, but it can't be signed into again.
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TEXT`,
+  ],
 ];
 
 /** "a = ? AND b = ?" -> "a = $1 AND b = $2" (skips ? inside quoted strings). */
