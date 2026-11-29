@@ -42,14 +42,14 @@ const CATEGORY_WORDS = [
 const RE = {
   total: /\b(grand\s*total|total\s*due|amount\s*due|balance\s*due|total\s*amount|amount\s*payable|total|montant)\b/i,
   strongTotal: /\b(grand\s*total|total\s*due|amount\s*due|balance\s*due|amount\s*payable|total\s*amount)\b/i,
-  notTotal: /\b(sub\s*-?\s*total|total\s*(savings?|saved|discounts?|items?|qty|quantity|number|units?|tax|points?)|items?\s*sold|you\s*saved|before\s*tax)\b/i,
-  subtotal: /\bsub\s*-?\s*total\b/i,
+  notTotal: /\b(sub\s*-?\s*total|sous[\s-]*total|total\s*(savings?|saved|discounts?|items?|qty|quantity|number|units?|tax|points?)|items?\s*sold|you\s*saved|before\s*tax)\b/i,
+  subtotal: /\b(sub\s*-?\s*total|sous[\s-]*total)\b/i, // Quebec receipts say "sous-total"
   tax: /\b(h\.?s\.?t|g\.?s\.?t|p\.?s\.?t|q\.?s\.?t|tax(es)?|vat|tps|tvq)\b/i,
   tip: /\b(tip|gratuity)\b/i,
   payment: /\b(visa|master\s*card|mastercard|amex|american\s*express|debit|interac|credit|card|paid|payment|tend(ered)?|approved|apple\s*pay|google\s*pay)\b/i,
   cash: /\b(cash|tendered|change|chg)\b/i,
   change: /\b(change|chg|change\s*due)\b/i,
-  skipItem: /\b(sub\s*-?\s*total|total|tax|h\.?s\.?t|g\.?s\.?t|p\.?s\.?t|balance|amount\s*due|change|cash|visa|master\s*card|mastercard|debit|interac|credit|card|tend|payment|points|savings?|saved|auth|approval|ref(erence)?|tip|gratuity|rounding|account|acct|invoice|order\s*#|tel|phone)\b/i,
+  skipItem: /\b(sub\s*-?\s*total|sous[\s-]*total|total|tax|h\.?s\.?t|g\.?s\.?t|p\.?s\.?t|q\.?s\.?t|tps|tvq|balance|amount\s*due|change|cash|visa|master\s*card|mastercard|debit|interac|credit|card|tend|payment|points|savings?|saved|auth|approval|ref(erence)?|tip|gratuity|rounding|account|acct|invoice|order\s*#|tel|phone)\b/i,
 };
 
 /** Fix the most common OCR mistakes inside numbers. */
@@ -67,7 +67,8 @@ function normalizeLine(line) {
 
 /** All money amounts on a line, in cents. Handles $1,234.56, 12,34, trailing minus for discounts. */
 export function amountsIn(line) {
-  const clean = line.replace(/-?\d+(\.\d+)?\s*%/g, ' '); // drop percentages like "13%" or "13.00 %"
+  // Drop percentages like "13%" or "13.00 %", keeping the length so each index still points into the original line.
+  const clean = line.replace(/-?\d+(\.\d+)?\s*%/g, (p) => ' '.repeat(p.length));
   const out = [];
   const re = /(-)?\$?\s?(\d{1,3}(?:,\d{3})+|\d+)[.,](\d{2})(?!\d)(-)?/g;
   let m;
@@ -202,7 +203,8 @@ function cleanItemName(text) {
     .replace(/^\s*[A-Z*]\s+(?=\d{4,})/, '') // leading tax flag before a SKU ("E 1234567 ...")
     .replace(/^\s*\d{4,}\s*/, '') // leading SKU / UPC
     .replace(/\b\d{6,}\b/g, '')
-    .replace(/\s+[A-Z]{1,2}\s*$/, '') // trailing tax flags like "H", "HC", "E"
+    // Trailing tax flags like "H", "HC", "E", but not a unit after a number ("2 L", "1.2 KG").
+    .replace(/(\d)?\s+([A-Z]{1,2})\s*$/, (all, n, flag) => (n && /^(L|ML|KG|G|LB|OZ|PK|CT)$/i.test(flag) ? all : n || ''))
     .replace(/^\W+|\W+$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();

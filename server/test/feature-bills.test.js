@@ -117,7 +117,7 @@ test('bills 8: dates must be real calendar days', async () => {
   for (const date of ['2026-02-30', '2026-04-31', '2025-02-29']) {
     assert.equal((await p.c.post('/bills', { ...base, date })).status, 400, `${date} is not a real day`);
   }
-  assert.equal((await p.c.post('/bills', { ...base, date: '2028-02-29' })).status, 201, 'leap day is fine');
+  assert.equal((await p.c.post('/bills', { ...base, date: '2024-02-29' })).status, 201, 'leap day is fine');
   const noDate = await addBill(p, base);
   assert.equal(noDate.date, new Date().toISOString().slice(0, 10));
 });
@@ -217,4 +217,47 @@ test('bills 16: bills are listed newest date first', async () => {
   for (let i = 0; i < 8; i++) await addBill(p, { title: `B${i}`, amountCents: 100, paidBy: p.id, date: R.date(), participants: [{ userId: p.id }] });
   const dates = (await p.c.get('/bills')).data.bills.map((b) => b.date);
   assert.deepEqual(dates, [...dates].sort().reverse());
+});
+
+test('bills 30: a date more than a year away is refused as a likely typo, and a future payment too', async () => {
+  const { people: [p, other] } = await house(2);
+  const far = new Date(Date.now() + 400 * 86400000).toISOString().slice(0, 10);
+  const soon = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const base = { title: 'Rent', amountCents: 1000, paidBy: p.id, participants: [{ userId: p.id }, { userId: other.id }] };
+  const r = await p.c.post('/bills', { ...base, date: far });
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /more than a year away/);
+  assert.equal((await p.c.post('/bills', { ...base, date: soon })).status, 201, 'next month is fine');
+  const pay = await other.c.post('/payments', { toUser: p.id, amountCents: 100, date: soon });
+  assert.equal(pay.status, 400);
+  assert.match(pay.data.error, /hasn't happened yet/);
+});
+
+test('bills 31: editing a repeating bill can change the bills still to come', async () => {
+  const { people: [p, other] } = await house(2);
+  const base = { title: 'Internet', amountCents: 8500, paidBy: p.id, repeat: 'monthly', participants: [{ userId: p.id }, { userId: other.id }] };
+  const first = (await p.c.post('/bills', base)).data.bill;
+  // Only this bill: the series keeps its old price.
+  await p.c.put(`/bills/${first.id}`, { ...base, repeat: undefined, amountCents: 9000 });
+  assert.equal((await p.c.get('/recurring')).data.recurring[0].template.amountCents, 8500);
+  // This and future ones.
+  const r = await p.c.put(`/bills/${first.id}`, { ...base, repeat: undefined, title: 'Internet (new plan)', amountCents: 9500, alsoFuture: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.futureUpdated, true);
+  const t = (await p.c.get('/recurring')).data.recurring[0].template;
+  assert.equal(t.amountCents, 9500);
+  assert.equal(t.title, 'Internet (new plan)');
+  assert.equal(t.alsoFuture, undefined);
+});
+
+test('bills 32: a repeating bill dated in the past adds the ones already due straight away', async () => {
+  const { people: [p] } = await house(1);
+  const d = new Date();
+  const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 2, 1)).toISOString().slice(0, 10);
+  const r = await p.c.post('/bills', { title: 'Rent', amountCents: 10000, paidBy: p.id, date: start, repeat: 'monthly', catchUp: true, participants: [{ userId: p.id }] });
+  assert.equal(r.status, 201);
+  const dates = (await p.c.get('/bills')).data.bills.filter((b) => b.title === 'Rent').map((b) => b.date);
+  assert.equal(dates.length, 3, `expected 3 bills, got ${dates.join(', ')}`);
+  const next = (await p.c.get('/recurring')).data.recurring[0].nextDate;
+  assert.ok(next > new Date().toISOString().slice(0, 10), `next date ${next} should be in the future`);
 });

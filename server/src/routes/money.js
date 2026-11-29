@@ -5,7 +5,7 @@ import { normalizeBill, createBill, updateBill, getBill, serializeBill, CATEGORI
 import { toCents, fmt, ValidationError, isIsoDate } from '../money.js';
 import { notify, logActivity } from '../notify.js';
 import { balancesFor, householdNets, simplifyDebts, ledgerFor, ledgerRange } from '../balances.js';
-import { advanceDate, runRecurringThrottled } from '../recurring.js';
+import { advanceDate, runRecurring, runRecurringThrottled } from '../recurring.js';
 import { isAdmin } from './account.js';
 
 const r = Router();
@@ -60,12 +60,15 @@ r.post('/bills', async (req, res) => {
 
   if (['weekly', 'monthly'].includes(req.body.repeat)) {
     // anchorDay: a bill on the 31st repeats on the last day of shorter months, then goes back to the 31st.
-    const template = { ...req.body, date: undefined, repeat: undefined, amountCents: bill.amountCents, anchorDay: Number(bill.date.slice(8, 10)) };
+    const template = { ...req.body, date: undefined, repeat: undefined, catchUp: undefined, amountCents: bill.amountCents, anchorDay: Number(bill.date.slice(8, 10)) };
     const rec = await q.get(
       'INSERT INTO recurring_bills (household_id, template, frequency, next_date, created_by) VALUES (?, ?, ?, ?, ?) RETURNING id',
       hid(req), JSON.stringify(template), req.body.repeat, advanceDate(bill.date, req.body.repeat), req.user.id
     );
     await q.run('UPDATE bills SET recurring_id = ? WHERE id = ?', rec.id, id);
+    // Dated in the past? The app's form lists the ones already due and asks for them now (catchUp), rather
+    // than leaving them to the background run, which showed "next on Oct 1" in November for up to 10 minutes.
+    if (req.body.catchUp && advanceDate(bill.date, req.body.repeat) <= todayIso()) await runRecurring();
   }
   res.status(201).json({ bill: await getBill(hid(req), id) });
 });
@@ -102,7 +105,18 @@ r.put('/bills/:id', async (req, res) => {
     }
   }
   await updateBill(hid(req), req.user.id, id, next);
-  res.json({ bill: await getBill(hid(req), id) });
+  // "Use these changes for future bills too": rent went up, the internet plan changed, someone new shares it.
+  let futureUpdated = false;
+  if (req.body.alsoFuture && bill.recurringId) {
+    const rec = await q.get('SELECT * FROM recurring_bills WHERE id = ? AND household_id = ? AND active = 1', bill.recurringId, hid(req));
+    if (rec) {
+      const old = JSON.parse(rec.template);
+      const template = { ...req.body, date: undefined, repeat: undefined, alsoFuture: undefined, amount: undefined, amountCents: next.amountCents, anchorDay: old.anchorDay };
+      await q.run('UPDATE recurring_bills SET template = ? WHERE id = ?', JSON.stringify(template), rec.id);
+      futureUpdated = true;
+    }
+  }
+  res.json({ bill: await getBill(hid(req), id), futureUpdated });
 });
 
 r.delete('/bills/:id', async (req, res) => {
@@ -185,6 +199,9 @@ async function recordPayment(req, p) {
   const method = METHODS.includes(p.method) ? p.method : 'other';
   if (p.date && !isIsoDate(p.date)) throw new ValidationError('Invalid date');
   if (p.date && (Number(p.date.slice(0, 4)) < 2000 || Number(p.date.slice(0, 4)) > new Date().getUTCFullYear() + 5)) throw new ValidationError(`Check the date: ${p.date.slice(0, 4)} looks like a typo`);
+  // Payments are for money already sent. A day of slack covers time zones (the phone's date can be ahead of UTC's).
+  if (p.date && p.date > new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10))
+    throw new ValidationError("That date hasn't happened yet. Record a payment once you've sent the money.");
   const date = p.date || todayIso();
   const row = await q.get(
     `INSERT INTO payments (household_id, from_user, to_user, amount_cents, note, method, bill_id, date, created_by)

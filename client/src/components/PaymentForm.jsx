@@ -62,6 +62,13 @@ export default function PaymentForm({ initial = {}, onClose }) {
     }
   }
 
+  if (!others.length)
+    return (
+      <Modal title="Record a payment" onClose={onClose} footer={<button type="button" className="btn btn-primary" onClick={onClose}>OK</button>}>
+        <p className="muted">Nobody else is in {household.name} yet, so there's nobody to pay. Send your roommates the invite link from Home, and once you've let them in you can record payments to them.</p>
+      </Modal>
+    );
+
   return (
     <Modal
       title="Record a payment"
@@ -145,7 +152,7 @@ export default function PaymentForm({ initial = {}, onClose }) {
           </label>
           <label className="field">
             <span>Date</span>
-            <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <input className="input" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
           </label>
         </div>
         <label className="field">

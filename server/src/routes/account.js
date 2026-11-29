@@ -116,8 +116,17 @@ r.post('/household/members/:id/remove', requireHousehold, async (req, res) => {
   if (target.id !== req.user.id && !(await isAdmin(hid, req.user.id))) return adminOnly(res, 'remove a roommate');
   const owing = (await balancesFor(hid, target.id)).people.filter((p) => p.balanceCents !== 0);
   if (owing.length) {
-    const list = owing.map((p) => `${p.user.name} (${p.balanceCents > 0 ? 'owes them' : 'is owed'} $${(Math.abs(p.balanceCents) / 100).toFixed(2)})`).join(', ');
-    return res.status(409).json({ error: `${target.id === req.user.id ? 'You need' : `${target.name} needs`} to settle up first: ${list}.` });
+    // Say it plainly, from the right side: "you owe Sam $12.00", "Cam owes Alex $44.73".
+    const isMe = target.id === req.user.id;
+    const amt = (c) => `$${(Math.abs(c) / 100).toFixed(2)}`;
+    const list = owing
+      .map((p) =>
+        p.balanceCents > 0
+          ? `${p.user.name} owes ${isMe ? 'you' : target.name} ${amt(p.balanceCents)}`
+          : `${isMe ? 'you owe' : `${target.name} owes`} ${p.user.name} ${amt(p.balanceCents)}`
+      )
+      .join(', ');
+    return res.status(409).json({ error: `${isMe ? 'You need' : `${target.name} needs`} to be all square with everyone before moving out: ${list}.` });
   }
   await q.run("UPDATE household_members SET left_at = now_iso(), role = 'member' WHERE user_id = ? AND household_id = ?", target.id, hid);
   const promoted = await ensureAdmin(hid);

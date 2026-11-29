@@ -2938,3 +2938,41 @@ table.ledger {
     gap: 8px;
   }
 }
+
+/* ---------- Editing a repeating bill: also change the ones to come ---------- */
+.also-future {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r);
+  background: var(--sheet);
+  cursor: pointer;
+}
+.also-future input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.also-future small {
+  display: block;
+}
+
+/* The join-requests card on Home: its heading sits at the top of the box, not 26px down. */
+.home-requests .set-group:first-child {
+  margin-top: 0;
+}
+
+/* Roommate rows on phones: the buttons say what they do (no bare icons), on their own line under the name. */
+@media (max-width: 480px) {
+  .member-row .member-actions {
+    grid-column: 2 / -1;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .member-row .member-actions .btn {
+    padding-left: 0;
+  }
+}

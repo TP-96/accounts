@@ -112,7 +112,7 @@ export default function ShoppingList() {
         />
         <input
           className="input grocery-qty"
-          placeholder="How many? e.g. 2 L"
+          placeholder="How many? (2 L)"
           value={quantity}
           maxLength={30}
           onChange={(e) => setQuantity(e.target.value)}
@@ -228,7 +228,7 @@ function EditRow({ item, onSave, onCancel }) {
         onKeyDown={(e) => e.key === 'Escape' && onCancel()}
       >
         <input className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label="Item" autoFocus />
-        <input className="input grocery-qty" value={quantity} maxLength={30} placeholder="How many? e.g. 2 L" onChange={(e) => setQuantity(e.target.value)} aria-label="How many (optional)" />
+        <input className="input grocery-qty" value={quantity} maxLength={30} placeholder="How many? (2 L)" onChange={(e) => setQuantity(e.target.value)} aria-label="How many (optional)" />
         <div className="inline-actions">
           <button className="btn btn-primary btn-sm" disabled={!name.trim()}>
             Save

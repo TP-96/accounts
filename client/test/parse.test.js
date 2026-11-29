@@ -129,3 +129,23 @@ test('stores across Canada fill in a name and category, accents or not', () => {
     assert.equal(r.totalCents, cents, text);
   }
 });
+
+test('Quebec receipt: sous-total, TPS and TVQ are not items, and units stay on item names', () => {
+  const text = `METRO
+1234 RUE SAINT-DENIS
+MONTREAL QC
+2026-10-20 18:42
+LAIT 2% 2 L 5.49
+OEUFS DOUZ 4.99
+POMMES 1.2 KG 4.56
+PAIN BLANC 3.29 H
+SOUS-TOTAL 18.33
+TPS 5% 0.00
+TVQ 9.975% 0.00
+TOTAL 18.33
+VISA 18.33`;
+  const r = parseReceipt(text, { today });
+  assert.equal(r.totalCents, 1833);
+  assert.equal(r.subtotalCents, 1833);
+  assert.deepEqual(r.items.map((i) => i.name), ['Lait 2% 2 L', 'Oeufs Douz', 'Pommes 1.2 Kg', 'Pain Blanc']);
+});

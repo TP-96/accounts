@@ -19,6 +19,10 @@ const cents = (c) => Math.round(c) / 100;
 
 const METHOD_NAMES = { etransfer: 'e-Transfer', cash: 'Cash', cheque: 'Cheque', bankdraft: 'Bank draft', card: 'Card', paypal: 'PayPal', other: 'Other' };
 
+// Plain words in the spreadsheet, the same as in the app (not the codes stored in the database).
+const CATEGORY_NAMES = { rent: 'Rent', utilities: 'Utilities', internet: 'Internet', groceries: 'Groceries', household: 'Household', food: 'Food & takeout', transport: 'Transport', entertainment: 'Fun', other: 'Other' };
+const SPLIT_NAMES = { equal: 'Equally', exact: 'By amount', percent: 'By percent', shares: 'By shares' };
+
 /** Build an .xlsx workbook of every transaction plus balances/ledger for the requesting user. */
 
 export async function buildWorkbook(householdId, userId) {
@@ -36,7 +40,7 @@ export async function buildWorkbook(householdId, userId) {
   const bills = await q.all('SELECT * FROM bills WHERE household_id = ? AND deleted_at IS NULL', householdId);
   const payments = await q.all('SELECT * FROM payments WHERE household_id = ? AND deleted_at IS NULL', householdId);
   const tx = [
-    ...bills.map((b) => ({ date: b.date, type: 'Bill', name: b.title, description: b.description, category: b.category, from: name.get(b.paid_by), to: 'Split', amount: b.amount_cents, split: b.split_type, createdAt: b.created_at })),
+    ...bills.map((b) => ({ date: b.date, type: 'Bill', name: b.title, description: b.description, category: CATEGORY_NAMES[b.category] || b.category, from: name.get(b.paid_by), to: 'Split', amount: b.amount_cents, split: SPLIT_NAMES[b.split_type] || b.split_type, createdAt: b.created_at })),
     ...payments.map((p) => ({ date: p.date, type: 'Payment', name: p.note || 'Payment', description: METHOD_NAMES[p.method] || p.method, category: '', from: name.get(p.from_user), to: name.get(p.to_user), amount: p.amount_cents, split: '', createdAt: p.created_at })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
 
@@ -50,7 +54,7 @@ export async function buildWorkbook(householdId, userId) {
     { header: 'Paid by', key: 'from', width: 14 },
     { header: 'Paid to', key: 'to', width: 14 },
     { header: 'Amount', key: 'amount', width: 12, style: { numFmt: MONEY } },
-    { header: 'Split', key: 'split', width: 10 },
+    { header: 'Split', key: 'split', width: 12 },
   ];
   tx.forEach((t) => wsTx.addRow({ ...t, amount: cents(t.amount) }));
   styleHeader(wsTx);
@@ -127,6 +131,7 @@ export async function buildWorkbook(householdId, userId) {
     rows.forEach((r) =>
       ws.addRow({ date: r.date, kind: r.kind === 'bill' ? 'Bill' : 'Payment', title: r.title, with: r.counterpart.name, detail: r.detail, effect: cents(r.effectCents), running: cents(r.runningCents) })
     );
+    if (!rows.length) ws.addRow({ title: 'Nothing between you yet' });
     styleHeader(ws);
   };
   addLedger(`Ledger - ${me}`, await ledgerFor(householdId, userId), 'Running net');

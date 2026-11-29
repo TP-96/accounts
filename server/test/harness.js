@@ -49,7 +49,8 @@ export const R = {
   word: (len = R.int(3, 10)) => Array.from({ length: len }, () => 'abcdefghijklmnopqrstuvwxyz'[R.int(0, 25)]).join(''),
   cents: (lo = 1, hi = 50_000) => R.int(lo, hi),
   date: (y0 = 2025, y1 = 2026) => {
-    const d = new Date(Date.UTC(R.int(y0, y1), R.int(0, 11), R.int(1, 28)));
+    // Never in the future: payments can only be recorded for money already sent.
+    const d = new Date(Math.min(Date.UTC(R.int(y0, y1), R.int(0, 11), R.int(1, 28)), Date.now()));
     return d.toISOString().slice(0, 10);
   },
 };

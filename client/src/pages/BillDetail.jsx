@@ -123,7 +123,7 @@ export default function BillDetail() {
                       <span className="tag tag-neutral">Paid the bill</span>
                     ) : settled ? (
                       <span className="tag tag-paid">
-                        <Check size={14} /> Paid back
+                        <Check size={14} /> Settled
                       </span>
                     ) : canPay ? (
                       <button className="btn btn-sm btn-primary" disabled={busy === s.userId} onClick={() => payShare(s.userId)}>
@@ -148,8 +148,8 @@ export default function BillDetail() {
           </p>
           <p className="faint" style={{ marginTop: 10 }}>
             {b.paidBy === user.id
-              ? 'When roommates pay you back, their share shows as paid back here, however they paid you: "I paid" on this bill, "Pay back" on the home page, or a recorded payment.'
-              : `Tap "I paid" once you've sent ${payer?.name || 'them'} your share. Paid them back some other way, like "Pay back" on the home page? That counts here too, oldest bills first.`}
+              ? 'A roommate\'s share shows as settled once they\'ve paid you back, however they did it ("I paid" on this bill, "Pay back" on the home page, or a recorded payment), or once it\'s cancelled out by money you owe them for other bills.'
+              : `Tap "I paid" once you've sent ${payer?.name || 'them'} your share. Paid them back some other way, like "Pay back" on the home page? That counts here too, oldest bills first. Money ${payer?.name || 'they'} owes you for other bills cancels out your share as well.`}
           </p>
         </aside>
       </div>
