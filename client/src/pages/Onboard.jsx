@@ -5,6 +5,7 @@ import { useSession } from '../lib/session.jsx';
 import { Logo } from '../components/Layout.jsx';
 import { ErrorNote, ThemeSwitch } from '../components/ui.jsx';
 import { setHouse } from '../lib/house.js';
+import DeleteAccountDialog from '../components/DeleteAccount.jsx';
 
 /** Join a house with its invite code, or start a new one. Used when you have no house yet, and to add another. */
 function JoinOrCreate({ onDone }) {
@@ -123,6 +124,8 @@ function PendingJoins() {
 export default function Onboard() {
   const { user, refresh, pendingJoins } = useSession();
   const waiting = pendingJoins?.length > 0;
+  // Settings isn't reachable without a house, so this is where someone with no house deletes their account.
+  const [deleting, setDeleting] = useState(false);
   return (
     <div style={{ maxWidth: 520, margin: '0 auto', padding: '40px 16px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 }}>
@@ -152,6 +155,14 @@ export default function Onboard() {
       )}
 
       <JoinOrCreate />
+
+      <p className="faint" style={{ marginTop: 40, fontSize: '0.875rem' }}>
+        Not staying?{' '}
+        <button type="button" className="btn-link" onClick={() => setDeleting(true)}>
+          Delete your account
+        </button>
+      </p>
+      {deleting && <DeleteAccountDialog onClose={() => setDeleting(false)} />}
     </div>
   );
 }
