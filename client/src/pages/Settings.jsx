@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Bell, Check, Copy, Database, Download, Home, KeyRound, LogOut, Palette, RefreshCw, Shield, ShieldOff, User, UserMinus, X } from 'lucide-react';
+import { Bell, Check, Copy, Database, Download, Home, KeyRound, LogOut, Palette, RefreshCw, Shield, ShieldOff, Trash2, User, UserMinus, X } from 'lucide-react';
 import { api, downloadExport } from '../lib/api.js';
 import { PUBLIC_URL } from '../lib/platform.js';
 import { useSession, usePalette, PALETTES } from '../lib/session.jsx';
 import { Avatar, ThemeSwitch, ErrorNote, Modal, INK_COLORS, inkFor } from '../components/ui.jsx';
 import { HouseTile } from '../components/HouseSwitcher.jsx';
+import DeleteAccountDialog from '../components/DeleteAccount.jsx';
 
 const HOUSE_COLORS = ['#2f7a55', '#3b5b92', '#9a3d63', '#9a6a1c', '#2b7f8f', '#6a4c93', '#a8452d', '#5a6b2e'];
 
@@ -199,7 +200,24 @@ function Profile() {
           ))}
         </div>
       </Row>
+      <DeleteAccount />
     </section>
+  );
+}
+
+/** Danger zone: delete your own account (the dialog is shared with the no-house screen). */
+function DeleteAccount() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="set-group">Danger zone</div>
+      <Row title="Delete your account" hint="Removes your sign-in for good. You need to be all square with everyone first.">
+        <button type="button" className="btn btn-danger" onClick={() => setOpen(true)}>
+          <Trash2 size={16} /> Delete account
+        </button>
+      </Row>
+      {open && <DeleteAccountDialog onClose={() => setOpen(false)} />}
+    </>
   );
 }
 

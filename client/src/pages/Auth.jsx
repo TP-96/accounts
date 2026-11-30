@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { useSession } from '../lib/session.jsx';
 import { Logo } from '../components/Layout.jsx';
 import { ErrorNote, ThemeSwitch } from '../components/ui.jsx';
+import { DELETED_FLAG } from '../components/DeleteAccount.jsx';
 
 /**
  * Sign in / create account.
@@ -23,6 +24,16 @@ export default function Auth() {
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0); // seconds until another code can be requested
   const codeBox = useRef(null);
+  // Just deleted their account on this device: say it worked (once), rather than dropping them here silently.
+  const [deleted] = useState(() => {
+    try {
+      const was = sessionStorage.getItem(DELETED_FLAG);
+      sessionStorage.removeItem(DELETED_FLAG);
+      return !!was;
+    } catch {
+      return false;
+    }
+  });
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const go = (st, m = mode) => {
     setStep(st);
@@ -131,6 +142,11 @@ export default function Auth() {
 
       <section className="auth-form">
         <div className="auth-card">
+          {deleted && (
+            <p className="note" role="status" style={{ marginTop: 0, marginBottom: 24 }}>
+              Your account was deleted. Thanks for using Hearth.
+            </p>
+          )}
           {step === 'start' && (
             <>
               <div className="segmented auth-tabs" role="group" aria-label="Sign in or create an account">

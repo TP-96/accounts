@@ -8,7 +8,7 @@ import { useActions } from '../components/Layout.jsx';
 import { CategoryTag, Loading } from '../components/ui.jsx';
 
 export default function Bills() {
-  const { user, memberById, toast, bump, isAdmin } = useSession();
+  const { user, household, memberById, toast, bump, isAdmin } = useSession();
   const actions = useActions();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
@@ -194,7 +194,9 @@ export default function Bills() {
                         Restore
                       </button>
                     ) : (
-                      <span className="faint" style={{ fontSize: '0.8rem' }}>Only {memberById(b.createdBy)?.name || 'whoever added it'} or an admin can restore</span>
+                      <span className="faint" style={{ fontSize: '0.8rem' }}>
+                        {household.members.some((m) => m.id === b.createdBy) ? `Only ${memberById(b.createdBy)?.name || 'whoever added it'} or an admin can restore` : 'Only an admin can restore'}
+                      </span>
                     )}
                   </span>
                 </li>

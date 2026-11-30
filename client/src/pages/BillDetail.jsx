@@ -12,7 +12,7 @@ const SPLIT_LABEL = { equal: 'Split equally', exact: 'Split by amount', percent:
 export default function BillDetail() {
   const { id } = useParams();
   const nav = useNavigate();
-  const { user, memberById, toast, bump, isAdmin } = useSession();
+  const { user, household, memberById, toast, bump, isAdmin } = useSession();
   const actions = useActions();
   const { data, error } = useData(`/bills/${id}`);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -87,7 +87,10 @@ export default function BillDetail() {
           </div>
         ) : (
           <p className="faint" style={{ maxWidth: '26ch', fontSize: '0.875rem', margin: 0 }}>
-            Only {creator?.name || 'the person who added it'} or a house admin can edit or delete this bill. Leave a comment below to ask for a change.
+            {household.members.some((m) => m.id === b.createdBy)
+              ? `Only ${creator?.name || 'the person who added it'} or a house admin can edit or delete this bill.`
+              : `${creator?.name || 'Whoever added it'} has moved out, so only a house admin can edit or delete this bill now.`}{' '}
+            Leave a comment below to ask for a change.
           </p>
         )}
       </div>

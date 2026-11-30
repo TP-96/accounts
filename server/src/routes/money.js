@@ -78,7 +78,10 @@ export async function notCreator(req, res, createdBy, verb) {
   if (createdBy === req.user.id) return false;
   if (await isAdmin(req.user.household_id, req.user.id)) return false;
   const who = await q.get('SELECT name FROM users WHERE id = ?', createdBy);
-  res.status(403).json({ error: `Only ${who?.name || 'the person who added this bill'} (who added it) or a house admin can ${verb} it. Leave a comment on the bill to ask for a change.` });
+  // Whoever added it has moved out (or deleted their account), so only an admin is left to ask.
+  if (!(await isMember(req.user.household_id, createdBy)))
+    res.status(403).json({ error: `${who?.name || 'The person who added this bill'} added it and has since moved out, so only a house admin can ${verb} it now. Leave a comment on the bill to ask for a change.` });
+  else res.status(403).json({ error: `Only ${who?.name || 'the person who added this bill'} (who added it) or a house admin can ${verb} it. Leave a comment on the bill to ask for a change.` });
   return true;
 }
 

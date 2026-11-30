@@ -106,6 +106,20 @@ r.patch('/me', requireUser, async (req, res) => {
 
 /* ---------- Moving out: leave, or remove someone who has left (only when settled up) ---------- */
 
+/** "you owe Sam $12.00, Cam owes you $4.50": what's left between this person and their roommates, or '' if all square. */
+async function owingText(hid, target, isMe) {
+  const owing = (await balancesFor(hid, target.id)).people.filter((p) => p.balanceCents !== 0);
+  // Say it plainly, from the right side: "you owe Sam $12.00", "Cam owes Alex $44.73".
+  const amt = (c) => `$${(Math.abs(c) / 100).toFixed(2)}`;
+  return owing
+    .map((p) =>
+      p.balanceCents > 0
+        ? `${p.user.name} owes ${isMe ? 'you' : target.name} ${amt(p.balanceCents)}`
+        : `${isMe ? 'you owe' : `${target.name} owes`} ${p.user.name} ${amt(p.balanceCents)}`
+    )
+    .join(', ');
+}
+
 r.post('/household/members/:id/remove', requireHousehold, async (req, res) => {
   const hid = req.user.household_id;
   const target = await q.get(
@@ -114,20 +128,19 @@ r.post('/household/members/:id/remove', requireHousehold, async (req, res) => {
   );
   if (!target) return res.status(404).json({ error: 'That person is not in your house' });
   if (target.id !== req.user.id && !(await isAdmin(hid, req.user.id))) return adminOnly(res, 'remove a roommate');
-  const owing = (await balancesFor(hid, target.id)).people.filter((p) => p.balanceCents !== 0);
-  if (owing.length) {
-    // Say it plainly, from the right side: "you owe Sam $12.00", "Cam owes Alex $44.73".
-    const isMe = target.id === req.user.id;
-    const amt = (c) => `$${(Math.abs(c) / 100).toFixed(2)}`;
-    const list = owing
-      .map((p) =>
-        p.balanceCents > 0
-          ? `${p.user.name} owes ${isMe ? 'you' : target.name} ${amt(p.balanceCents)}`
-          : `${isMe ? 'you owe' : `${target.name} owes`} ${p.user.name} ${amt(p.balanceCents)}`
-      )
-      .join(', ');
-    return res.status(409).json({ error: `${isMe ? 'You need' : `${target.name} needs`} to be all square with everyone before moving out: ${list}.` });
-  }
+  const isMe = target.id === req.user.id;
+  const list = await owingText(hid, target, isMe);
+  if (list) return res.status(409).json({ error: `${isMe ? 'You need' : `${target.name} needs`} to be all square with everyone before moving out: ${list}.` });
+  await moveOut(hid, target, req.user, isMe ? 'self' : 'removed');
+  res.json({ ok: true, household: isMe ? null : await householdPayload(hid, req.user.id) });
+});
+
+/**
+ * Take someone out of a house (they're already all square there). Their past bills stay, and since they're no longer
+ * a member, bills involving them lock (see formerOnBill) so nobody else's balance can shift.
+ * how: 'self' (moved out), 'removed' (by an admin) or 'deleted' (they deleted their account).
+ */
+async function moveOut(hid, target, actor, how) {
   await q.run("UPDATE household_members SET left_at = now_iso(), role = 'member' WHERE user_id = ? AND household_id = ?", target.id, hid);
   const promoted = await ensureAdmin(hid);
   // Nobody lives there any more, so nobody can answer requests to join: close them and say how to get in.
@@ -145,7 +158,7 @@ r.post('/household/members/:id/remove', requireHousehold, async (req, res) => {
   if (promoted) {
     const who = await q.get('SELECT name FROM users WHERE id = ?', promoted);
     await logActivity(hid, promoted, 'member.admin', `${who.name} is now the house admin`);
-    await notify([promoted], { type: 'member', title: `You're now an admin of this house`, body: `${target.name} left, so you can now manage the house's settings and fix anyone's bills.`, link: '/settings?s=house', householdId: hid });
+    await notify([promoted], { type: 'member', title: `You're now an admin of this house`, body: `${target.name} ${how === 'deleted' ? 'deleted their account' : 'left'}, so you can now manage the house's settings and fix anyone's bills.`, link: '/settings?s=house', householdId: hid });
   }
   // If that was the house they last used, point them at another one they still belong to (or none).
   await q.run(
@@ -153,25 +166,74 @@ r.post('/household/members/:id/remove', requireHousehold, async (req, res) => {
       WHERE id = ? AND household_id IS NOT DISTINCT FROM ?`,
     target.id, target.id, hid
   );
-  // Stop repeating bills that include them (they'd fail anyway once they've left).
-  for (const rb of await q.all('SELECT id, template FROM recurring_bills WHERE household_id = ? AND active = 1', hid)) {
+  // Stop repeating bills that include them (they'd fail anyway once they've left). Ones they set up for the others
+  // keep going, but pass to whoever pays them, so someone still living here can change or stop them.
+  for (const rb of await q.all('SELECT id, template, created_by FROM recurring_bills WHERE household_id = ? AND active = 1', hid)) {
     const t = JSON.parse(rb.template);
     if (Number(t.paidBy) === target.id || (t.participants || []).some((x) => Number(x.userId) === target.id)) {
       await q.run('UPDATE recurring_bills SET active = 0 WHERE id = ?', rb.id);
+    } else if (rb.created_by === target.id) {
+      await q.run('UPDATE recurring_bills SET created_by = ? WHERE id = ?', Number(t.paidBy), rb.id);
     }
   }
-  const self = target.id === req.user.id;
-  await logActivity(hid, req.user.id, 'member.left', self ? `${target.name} moved out` : `${req.user.name} removed ${target.name} from the house`);
-  const others = (await q.all('SELECT id FROM active_members WHERE household_id = ?', hid)).map((u) => u.id).filter((id) => id !== req.user.id);
-  await notify(self ? others : [...others, target.id], {
+  const removed = how === 'removed';
+  const summary = { self: `${target.name} moved out`, removed: `${actor.name} removed ${target.name} from the house`, deleted: `${target.name} deleted their account` }[how];
+  await logActivity(hid, actor.id, 'member.left', summary);
+  const others = (await q.all('SELECT id FROM active_members WHERE household_id = ?', hid)).map((u) => u.id).filter((id) => id !== actor.id);
+  await notify(removed ? [...others, target.id] : others, {
     type: 'member',
-    title: self ? `${target.name} moved out` : `${target.name} was removed from the house`,
+    title: removed ? `${target.name} was removed from the house` : summary,
     body: 'Their past bills stay in the ledger. Repeating bills that included them were stopped, so re-add those for the people still living there.',
     link: '/bills',
     householdId: hid,
     formerToo: true, // the person just removed is told too
   });
-  res.json({ ok: true, household: self ? null : await householdPayload(hid, req.user.id) });
+}
+
+
+/* ---------- Deleting your account ---------- */
+
+/**
+ * Delete your own account. Bills and payments are shared history, so they stay and your roommates' balances don't move:
+ * you have to be all square in every house first, then you move out of each one (bills involving you lock, and the
+ * longest-standing roommate becomes admin if you were the only one). Your name stays on those old bills; everything
+ * that identifies or reaches you (email, password, e-Transfer details, alerts, sign-ins) is removed.
+ */
+r.post('/me/delete', requireUser, async (req, res) => {
+  const u = req.user;
+  if (String(req.body.confirm || '').trim().toUpperCase() !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm' });
+  if (u.password_hash) {
+    if (limited(`delete:${u.id}`)) return res.status(429).json({ error: 'Too many attempts — try again in a few minutes' });
+    if (!(await bcrypt.compare(String(req.body.password || ''), u.password_hash))) return res.status(400).json({ error: 'Password is incorrect' });
+  }
+
+  const houses = await q.all(
+    'SELECT h.id, h.name FROM household_members m JOIN households h ON h.id = m.household_id WHERE m.user_id = ? AND m.left_at IS NULL ORDER BY m.joined_at, h.id',
+    u.id
+  );
+  const unsettled = [];
+  for (const h of houses) {
+    const list = await owingText(h.id, u, true);
+    if (list) unsettled.push(`in ${h.name}, ${list}`);
+  }
+  if (unsettled.length)
+    return res.status(409).json({ error: `You need to be all square with everyone before deleting your account: ${unsettled.join('; ')}.` });
+
+  for (const h of houses) await moveOut(h.id, u, u, 'deleted');
+
+  // Houses they were waiting to get into: take the requests back, and the admins' "wants to join" alerts with them.
+  const waiting = await q.all("UPDATE join_requests SET status = 'cancelled', decided_at = now_iso() WHERE user_id = ? AND status = 'pending' RETURNING household_id", u.id);
+  for (const w of waiting) await clearJoinAlerts(w.household_id, u);
+  await q.run('DELETE FROM notifications WHERE user_id = ?', u.id);
+  await q.run('DELETE FROM login_codes WHERE email = ?', u.email);
+  // The row stays (old bills point at it) but can never be signed into, emailed or found by email again.
+  await q.run(
+    `UPDATE users SET email = ?, password_hash = NULL, etransfer = '', email_notifications = 0, household_id = NULL,
+            deleted_at = now_iso(), sessions_after = ? WHERE id = ?`,
+    `deleted-${u.id}@deleted.invalid`, new Date(Date.now() + 1000).toISOString(), u.id
+  );
+  clearSession(res);
+  res.json({ ok: true });
 });
 
 /** Is this person an admin of this house? */
