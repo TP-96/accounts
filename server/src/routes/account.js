@@ -166,11 +166,14 @@ async function moveOut(hid, target, actor, how) {
       WHERE id = ? AND household_id IS NOT DISTINCT FROM ?`,
     target.id, target.id, hid
   );
-  // Stop repeating bills that include them (they'd fail anyway once they've left).
-  for (const rb of await q.all('SELECT id, template FROM recurring_bills WHERE household_id = ? AND active = 1', hid)) {
+  // Stop repeating bills that include them (they'd fail anyway once they've left). Ones they set up for the others
+  // keep going, but pass to whoever pays them, so someone still living here can change or stop them.
+  for (const rb of await q.all('SELECT id, template, created_by FROM recurring_bills WHERE household_id = ? AND active = 1', hid)) {
     const t = JSON.parse(rb.template);
     if (Number(t.paidBy) === target.id || (t.participants || []).some((x) => Number(x.userId) === target.id)) {
       await q.run('UPDATE recurring_bills SET active = 0 WHERE id = ?', rb.id);
+    } else if (rb.created_by === target.id) {
+      await q.run('UPDATE recurring_bills SET created_by = ? WHERE id = ?', Number(t.paidBy), rb.id);
     }
   }
   const removed = how === 'removed';
@@ -199,8 +202,10 @@ async function moveOut(hid, target, actor, how) {
 r.post('/me/delete', requireUser, async (req, res) => {
   const u = req.user;
   if (String(req.body.confirm || '').trim().toUpperCase() !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm' });
-  if (u.password_hash && !(await bcrypt.compare(String(req.body.password || ''), u.password_hash)))
-    return res.status(400).json({ error: 'Password is incorrect' });
+  if (u.password_hash) {
+    if (limited(`delete:${u.id}`)) return res.status(429).json({ error: 'Too many attempts — try again in a few minutes' });
+    if (!(await bcrypt.compare(String(req.body.password || ''), u.password_hash))) return res.status(400).json({ error: 'Password is incorrect' });
+  }
 
   const houses = await q.all(
     'SELECT h.id, h.name FROM household_members m JOIN households h ON h.id = m.household_id WHERE m.user_id = ? AND m.left_at IS NULL ORDER BY m.joined_at, h.id',
@@ -216,7 +221,9 @@ r.post('/me/delete', requireUser, async (req, res) => {
 
   for (const h of houses) await moveOut(h.id, u, u, 'deleted');
 
-  await q.run("UPDATE join_requests SET status = 'cancelled', decided_at = now_iso() WHERE user_id = ? AND status = 'pending'", u.id);
+  // Houses they were waiting to get into: take the requests back, and the admins' "wants to join" alerts with them.
+  const waiting = await q.all("UPDATE join_requests SET status = 'cancelled', decided_at = now_iso() WHERE user_id = ? AND status = 'pending' RETURNING household_id", u.id);
+  for (const w of waiting) await clearJoinAlerts(w.household_id, u);
   await q.run('DELETE FROM notifications WHERE user_id = ?', u.id);
   await q.run('DELETE FROM login_codes WHERE email = ?', u.email);
   // The row stays (old bills point at it) but can never be signed into, emailed or found by email again.
