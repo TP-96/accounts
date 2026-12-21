@@ -118,6 +118,7 @@ test('recurring 2: only whoever set up a repeating bill (or an admin) can stop i
   const [, creator, other] = people;
   await addBill(creator, { title: 'Netflix', amountCents: 2099, paidBy: creator.id, participants: everyone(people), repeat: 'monthly' });
   const rec = (await creator.c.get('/recurring')).data.recurring[0];
+  assert.equal(rec.createdBy, creator.id, 'the app is told who set it up, so it only shows Stop to them and admins');
   assert.equal((await other.c.del(`/recurring/${rec.id}`)).status, 403, 'a roommate who did not set it up cannot stop it');
   assert.equal((await other.c.get('/recurring')).data.recurring.length, 1);
   assert.equal((await admin.c.del(`/recurring/${rec.id}`)).status, 200);

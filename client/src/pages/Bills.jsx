@@ -88,9 +88,12 @@ export default function Bills() {
                 </span>
                 <span className="row-end">
                   <span className="row-amt">{money(r.template.amountCents)}</span>
-                  <button className="btn btn-sm btn-ghost" onClick={() => stopRecurring(r)}>
-                    Stop
-                  </button>
+                  {/* Same rule as the server: whoever set it up, or a house admin. */}
+                  {(r.createdBy === user.id || isAdmin) && (
+                    <button className="btn btn-sm btn-ghost" onClick={() => stopRecurring(r)}>
+                      Stop
+                    </button>
+                  )}
                 </span>
               </li>
             ))}

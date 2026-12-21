@@ -102,7 +102,7 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
   const { data: rec } = useData(editing && bill.recurringId ? '/recurring' : null);
   const series = editing && bill.recurringId ? rec?.recurring.find((r) => r.id === bill.recurringId) : null;
   const [alsoFuture, setAlsoFuture] = useState(false);
-  const [rows, setRows] = useState(() =>
+  const [savedRows, setRows] = useState(() =>
     members.map((m) => {
       const s = bill?.shares.find((x) => x.userId === m.id);
       return {
@@ -111,6 +111,15 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
         value: s ? (bill.splitType === 'percent' ? String(s.percent ?? '') : bill.splitType === 'shares' ? String(s.units ?? 1) : (s.shareCents / 100).toFixed(2)) : '',
       };
     })
+  );
+  // The house's roster refreshes in the background while this form is open (every 20 seconds, and when you come back to
+  // the tab). Keep one row per person on it now: someone just let in starts unticked, so nobody's share changes behind your
+  // back, and someone who just moved out is dropped instead of staying on the split where you can't see or untick them.
+  const memberKey = members.map((m) => m.id).join(',');
+  const rows = useMemo(
+    () => members.map((m) => savedRows.find((r) => r.userId === m.id) || { userId: m.id, on: false, value: '' }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [savedRows, memberKey]
   );
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -158,7 +167,8 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
   const totalCents = parseCents(amount) || 0;
   const pv = useMemo(() => preview(splitType, totalCents, rows), [splitType, totalCents, rows]);
 
-  const setRow = (id, patch) => setRows((rs) => rs.map((r) => (r.userId === id ? { ...r, ...patch } : r)));
+  const setRow = (id, patch) =>
+    setRows((rs) => (rs.some((r) => r.userId === id) ? rs.map((r) => (r.userId === id ? { ...r, ...patch } : r)) : [...rs, { userId: id, on: false, value: '', ...patch }]));
 
   const switchSplit = (t) => {
     setSplitType(t);
