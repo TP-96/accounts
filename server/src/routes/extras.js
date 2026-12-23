@@ -1,6 +1,6 @@
 // Spending stats, comments on bills, and restoring deleted bills.
 import { Router } from 'express';
-import { q } from '../db.js';
+import { q, toId } from '../db.js';
 import { requireHousehold } from '../auth.js';
 import { fmt, ValidationError, computeShares } from '../money.js';
 import { notify, logActivity } from '../notify.js';
@@ -58,8 +58,10 @@ r.get('/stats', requireHousehold, async (req, res) => {
     if (startYm < firstYm) startYm = firstYm;
   }
   if (startYm > now) startYm = now;
-  const since = `${startYm}-01`;
   const months = monthsFrom(startYm, await lastYm(h, now));
+  // monthsFrom keeps the latest 60 months, so start the totals there too, or the category and per-person
+  // figures would count older bills that the monthly chart and summary leave out.
+  const since = `${months[0]}-01`;
 
   const monthlyRows = await q.all(
     `SELECT substr(b.date, 1, 7) AS ym,
@@ -258,8 +260,8 @@ r.get('/stats/month', requireHousehold, async (req, res) => {
 /* ---------------- Comments ---------------- */
 
 async function billInHouse(req) {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return null;
+  const id = toId(req.params.id);
+  if (!id) return null;
   return q.get('SELECT * FROM bills WHERE id = ? AND household_id = ? AND deleted_at IS NULL', id, hid(req));
 }
 
@@ -296,7 +298,7 @@ r.post('/bills/:id/comments', requireHousehold, async (req, res) => {
 r.delete('/comments/:id', requireHousehold, async (req, res) => {
   const c = await q.get(
     `SELECT c.* FROM bill_comments c JOIN bills b ON b.id = c.bill_id WHERE c.id = ? AND b.household_id = ?`,
-    Number(req.params.id) || 0, hid(req)
+    toId(req.params.id), hid(req)
   );
   if (!c) return res.status(404).json({ error: 'Comment not found' });
   if (c.user_id !== req.user.id) return res.status(403).json({ error: 'You can only delete your own comments' });
@@ -321,7 +323,7 @@ r.post('/bills/:id/restore', requireHousehold, async (req, res) => {
   const bill = await q.get(
     `SELECT * FROM bills WHERE id = ? AND household_id = ? AND deleted_at IS NOT NULL
         AND deleted_at >= to_char((now() - interval '90 days') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
-    Number(req.params.id) || 0, hid(req)
+    toId(req.params.id), hid(req)
   );
   if (!bill) return res.status(404).json({ error: 'That bill is not in the recently deleted list' });
   if (await notCreator(req, res, bill.created_by, 'restore')) return;

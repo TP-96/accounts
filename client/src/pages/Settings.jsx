@@ -325,9 +325,13 @@ function HouseSettings() {
         <button
           className="btn btn-sm"
           onClick={async () => {
-            await api.patch('/household', { regenerateCode: true });
-            await refresh();
-            toast('New invite code made. The old one no longer works.');
+            try {
+              await api.patch('/household', { regenerateCode: true });
+              await refresh();
+              toast('New invite code made. The old one no longer works.');
+            } catch (err) {
+              toast(err.message);
+            }
           }}
         >
           <RefreshCw size={15} /> New code
@@ -340,9 +344,13 @@ function HouseSettings() {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          await api.patch('/household', { name: houseName.trim() });
-          await refresh();
-          toast('House renamed');
+          try {
+            await api.patch('/household', { name: houseName.trim() });
+            await refresh();
+            toast('House renamed');
+          } catch (err) {
+            toast(err.message);
+          }
         }}
       >
         <Row title="House name">
@@ -366,8 +374,12 @@ function HouseSettings() {
               aria-label={`Use this colour for ${household.name}`}
               disabled={!isAdmin}
               onClick={async () => {
-                await api.patch('/household', { color: c });
-                await refresh();
+                try {
+                  await api.patch('/household', { color: c });
+                  await refresh();
+                } catch (err) {
+                  toast(err.message);
+                }
               }}
             />
           ))}

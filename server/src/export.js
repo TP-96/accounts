@@ -111,9 +111,11 @@ export async function buildWorkbook(householdId, userId) {
   // Excel sheet names: 31 characters at most, none of * ? : \ / [ ], and no two alike (two roommates can share a name).
   const usedNames = new Set(wb.worksheets.map((w) => w.name.toLowerCase()));
   const sheetName = (title) => {
-    const clean = title.replace(/[*?:\\/[\]]/g, '-').replace(/^'+|'+$/g, '').trim() || 'Ledger';
-    let name = clean.slice(0, 31);
-    for (let n = 2; usedNames.has(name.toLowerCase()); n++) name = `${clean.slice(0, 31 - ` (${n})`.length)} (${n})`;
+    // Nor may a name start or end with an apostrophe, which cutting it short can cause ("… Daniel O'").
+    const ends = (s) => s.replace(/^['\s]+|['\s]+$/g, '');
+    const clean = ends(title.replace(/[*?:\\/[\]]/g, '-')) || 'Ledger';
+    let name = ends(clean.slice(0, 31));
+    for (let n = 2; usedNames.has(name.toLowerCase()); n++) name = `${ends(clean.slice(0, 31 - ` (${n})`.length))} (${n})`;
     usedNames.add(name.toLowerCase());
     return name;
   };
