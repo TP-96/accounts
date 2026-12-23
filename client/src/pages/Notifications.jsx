@@ -7,7 +7,7 @@ import { Loading } from '../components/ui.jsx';
 import { HouseChip } from '../components/HouseSwitcher.jsx';
 
 export default function Notifications() {
-  const { setUnread, bump, emailEnabled, user, household, households, switchHouse } = useSession();
+  const { setUnread, bump, emailEnabled, user, household, households, switchHouse, toast } = useSession();
   const nav = useNavigate();
   const { data } = useData('/notifications');
 
@@ -46,9 +46,13 @@ export default function Notifications() {
           <button
             className="btn btn-sm"
             onClick={async () => {
-              await api.post('/notifications/read');
-              setUnread(0);
-              bump();
+              try {
+                await api.post('/notifications/read');
+                setUnread(0);
+                bump();
+              } catch (e) {
+                toast(e.message);
+              }
             }}
           >
             Mark all read

@@ -26,7 +26,9 @@ export function timeAgo(ts) {
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   if (s < 86400 * 7) return `${Math.floor(s / 86400)}d ago`;
-  return shortDate(new Date(t).toISOString());
+  // The phone's own calendar day, not UTC's (an evening comment in Toronto is already tomorrow in UTC).
+  const d = new Date(t);
+  return shortDate(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
 }
 
 export const today = () => {

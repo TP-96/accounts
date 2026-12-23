@@ -52,7 +52,7 @@ export default function PaymentForm({ initial = {}, onClose }) {
     if (!toUser || toUser === user.id) return setError(new Error('Pick who you paid'));
     setSaving(true);
     try {
-      await api.post('/payments', { toUser, amountCents: cents, method, date, note });
+      await api.post('/payments', { toUser, amountCents: cents, method, date: date || today(), note });
       toast(`Recorded: you paid ${name(toUser)} ${money(cents)}`);
       bump();
       onClose();

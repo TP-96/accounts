@@ -44,6 +44,11 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json({ limit: '100kb' }));
+// Express 5 leaves req.body undefined when a request has no JSON body; routes read req.body.x, so give them {}.
+app.use((req, _res, next) => {
+  req.body ??= {};
+  next();
+});
 app.use(cookieParser());
 
 const api = express.Router();

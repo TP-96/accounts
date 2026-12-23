@@ -52,6 +52,8 @@ export default function HouseSwitcher() {
     await switchHouse(h.id);
     // A bill or settings page from the old house wouldn't exist in the new one.
     if (/^\/(bills\/|houses\/)/.test(pathname)) nav('/bills');
+    // The ledger's roommate filters name people from the old house.
+    else if (pathname === '/ledger') nav('/ledger', { replace: true });
   };
 
   return (

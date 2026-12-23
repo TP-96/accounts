@@ -49,7 +49,7 @@ const RE = {
   payment: /\b(visa|master\s*card|mastercard|amex|american\s*express|debit|interac|credit|card|paid|payment|tend(ered)?|approved|apple\s*pay|google\s*pay)\b/i,
   cash: /\b(cash|tendered|change|chg)\b/i,
   change: /\b(change|chg|change\s*due)\b/i,
-  skipItem: /\b(sub\s*-?\s*total|sous[\s-]*total|total|tax|h\.?s\.?t|g\.?s\.?t|p\.?s\.?t|q\.?s\.?t|tps|tvq|balance|amount\s*due|change|cash|visa|master\s*card|mastercard|debit|interac|credit|card|tend|payment|points|savings?|saved|auth|approval|ref(erence)?|tip|gratuity|rounding|account|acct|invoice|order\s*#|tel|phone)\b/i,
+  skipItem: /\b(sub\s*-?\s*total|sous[\s-]*total|total|montant|tax|h\.?s\.?t|g\.?s\.?t|p\.?s\.?t|q\.?s\.?t|tps|tvq|balance|amount\s*due|change|cash|visa|master\s*card|mastercard|debit|interac|credit|card|tend|payment|points|savings?|saved|auth|approval|ref(erence)?|tip|gratuity|rounding|account|acct|invoice|order\s*#|tel|phone)\b/i,
 };
 
 /** Fix the most common OCR mistakes inside numbers. */

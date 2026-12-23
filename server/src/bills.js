@@ -1,4 +1,4 @@
-import { q, tx } from './db.js';
+import { q, tx, toId } from './db.js';
 import { computeShares, toCents, fmt, ValidationError, isIsoDate } from './money.js';
 import { notify, logActivity } from './notify.js';
 import { pairwiseBalances } from './balances.js';
@@ -101,7 +101,7 @@ export async function updateBill(householdId, actorId, billId, bill) {
 }
 
 export async function getBill(householdId, billId) {
-  if (!Number.isInteger(billId)) return null;
+  if (!toId(billId)) return null;
   const bill = await q.get('SELECT * FROM bills WHERE id = ? AND household_id = ? AND deleted_at IS NULL', billId, householdId);
   if (!bill) return null;
   const shares = await q.all(

@@ -11,8 +11,12 @@ import { Avatar, Loading } from '../components/ui.jsx';
 export default function Ledger() {
   const { user, household, memberById, toast } = useSession();
   const [params, setParams] = useSearchParams();
-  const as = Number(params.get('as')) || user.id;
-  const withId = Number(params.get('with')) || null;
+  // An address from another house, or for someone who has since moved out, would crash the page or load
+  // forever, so fall back to your own ledger (and everyone) when the ids aren't people here.
+  const asParam = Number(params.get('as'));
+  const as = household.members.some((m) => m.id === asParam) ? asParam : user.id;
+  const withParam = Number(params.get('with')) || null;
+  const withId = withParam && memberById(withParam) ? withParam : null;
   const viewer = memberById(as);
   const others = household.members.filter((m) => m.id !== as);
 

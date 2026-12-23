@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
-import { q } from '../db.js';
+import { q, tx, toId } from '../db.js';
 import { setSession, clearSession, publicUser, requireUser, requireHousehold, endOtherSessions } from '../auth.js';
 import { balancesFor } from '../balances.js';
+import { runRecurring } from '../recurring.js';
 import { notify, logActivity, emailEnabled } from '../notify.js';
 
 const r = Router();
@@ -124,11 +125,13 @@ r.post('/household/members/:id/remove', requireHousehold, async (req, res) => {
   const hid = req.user.household_id;
   const target = await q.get(
     'SELECT u.* FROM users u JOIN household_members m ON m.user_id = u.id WHERE u.id = ? AND m.household_id = ? AND m.left_at IS NULL',
-    Number(req.params.id), hid
+    toId(req.params.id), hid
   );
   if (!target) return res.status(404).json({ error: 'That person is not in your house' });
   if (target.id !== req.user.id && !(await isAdmin(hid, req.user.id))) return adminOnly(res, 'remove a roommate');
   const isMe = target.id === req.user.id;
+  // A repeating bill that's already due (rent on the 1st) but not made yet still counts: make it before checking.
+  await runRecurring();
   const list = await owingText(hid, target, isMe);
   if (list) return res.status(409).json({ error: `${isMe ? 'You need' : `${target.name} needs`} to be all square with everyone before moving out: ${list}.` });
   await moveOut(hid, target, req.user, isMe ? 'self' : 'removed');
@@ -211,6 +214,8 @@ r.post('/me/delete', requireUser, async (req, res) => {
     'SELECT h.id, h.name FROM household_members m JOIN households h ON h.id = m.household_id WHERE m.user_id = ? AND m.left_at IS NULL ORDER BY m.joined_at, h.id',
     u.id
   );
+  // Make any repeating bills that are already due first, so nobody leaves owing this month's rent.
+  if (houses.length) await runRecurring();
   const unsettled = [];
   for (const h of houses) {
     const list = await owingText(h.id, u, true);
@@ -396,11 +401,11 @@ r.post('/household/join', requireUser, async (req, res) => {
 async function decide(req, res, approve) {
   const hid = req.user.household_id;
   if (!(await isAdmin(hid, req.user.id))) return adminOnly(res, approve ? 'let someone into the house' : 'turn down a request to join');
-  const id = Number(req.params.id);
+  const id = toId(req.params.id);
   // Claim the request in one step so two admins clicking at once can't both act on it.
   const jr = await q.get(
     "UPDATE join_requests SET status = ?, decided_at = now_iso(), decided_by = ? WHERE id = ? AND household_id = ? AND status = 'pending' RETURNING user_id",
-    approve ? 'approved' : 'rejected', req.user.id, Number.isInteger(id) ? id : 0, hid
+    approve ? 'approved' : 'rejected', req.user.id, id, hid
   );
   if (!jr) return res.status(404).json({ error: 'That request is no longer waiting. Someone may have already answered it.' });
   const [h, who] = [await q.get('SELECT * FROM households WHERE id = ?', hid), await getUser(jr.user_id)];
@@ -427,10 +432,10 @@ async function clearJoinAlerts(householdId, user) {
 
 /** Take back your own request to join. */
 r.delete('/join-requests/:id', requireUser, async (req, res) => {
-  const id = Number(req.params.id);
+  const id = toId(req.params.id);
   const done = await q.get(
     "UPDATE join_requests SET status = 'cancelled', decided_at = now_iso(), decided_by = ? WHERE id = ? AND user_id = ? AND status = 'pending' RETURNING household_id",
-    req.user.id, Number.isInteger(id) ? id : 0, req.user.id
+    req.user.id, id, req.user.id
   );
   if (!done) return res.status(404).json({ error: 'That request is no longer waiting' });
   await clearJoinAlerts(done.household_id, req.user);
@@ -451,13 +456,19 @@ r.post('/household/members/:id/role', requireHousehold, async (req, res) => {
   const hid = req.user.household_id;
   if (!(await isAdmin(hid, req.user.id))) return adminOnly(res, 'change who is an admin');
   const role = req.body.role === 'admin' ? 'admin' : 'member';
-  const target = await q.get('SELECT u.id, u.name, m.role FROM users u JOIN household_members m ON m.user_id = u.id WHERE u.id = ? AND m.household_id = ? AND m.left_at IS NULL', Number(req.params.id), hid);
+  const target = await q.get('SELECT u.id, u.name, m.role FROM users u JOIN household_members m ON m.user_id = u.id WHERE u.id = ? AND m.household_id = ? AND m.left_at IS NULL', toId(req.params.id), hid);
   if (!target) return res.status(404).json({ error: 'That person is not in your house' });
-  if (role === 'member' && target.role === 'admin') {
-    const admins = await q.get("SELECT COUNT(*)::int AS n FROM household_members WHERE household_id = ? AND left_at IS NULL AND role = 'admin'", hid);
-    if (admins.n <= 1) return res.status(409).json({ error: 'A house needs at least one admin. Make someone else an admin first.' });
-  }
-  await q.run('UPDATE household_members SET role = ? WHERE household_id = ? AND user_id = ?', role, hid, target.id);
+  // Lock the house while checking, so two admins stepping each other down at the same moment can't leave it with none.
+  const changed = await tx(async (t) => {
+    await t.get('SELECT id FROM households WHERE id = ? FOR UPDATE', hid);
+    if (role === 'member') {
+      const others = await t.get("SELECT COUNT(*)::int AS n FROM household_members WHERE household_id = ? AND left_at IS NULL AND role = 'admin' AND user_id <> ?", hid, target.id);
+      if (others.n < 1) return false;
+    }
+    await t.run('UPDATE household_members SET role = ? WHERE household_id = ? AND user_id = ?', role, hid, target.id);
+    return true;
+  });
+  if (!changed) return res.status(409).json({ error: 'A house needs at least one admin. Make someone else an admin first.' });
   if (role !== target.role) {
     await logActivity(hid, req.user.id, 'member.role', role === 'admin' ? `${req.user.name} made ${target.name} an admin` : `${target.name} is no longer an admin`);
     if (target.id !== req.user.id)
