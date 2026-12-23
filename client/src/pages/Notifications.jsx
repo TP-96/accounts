@@ -11,12 +11,19 @@ export default function Notifications() {
   const nav = useNavigate();
   const { data } = useData('/notifications');
 
-  // Mark everything read a moment after the page opens, so unread dots are visible first.
+  // Mark what's on screen read a moment after the page opens, so unread dots are visible first. Only those: an alert
+  // that arrives in the meantime hasn't been seen, so it stays unread for the next visit.
   useEffect(() => {
     if (!data?.unread) return undefined;
+    const ids = data.notifications.filter((n) => !n.read).map((n) => n.id);
+    if (!ids.length) return undefined;
     const t = setTimeout(async () => {
-      await api.post('/notifications/read');
-      setUnread(0);
+      try {
+        await api.post('/notifications/read', { ids });
+        setUnread((u) => Math.max(0, u - ids.length));
+      } catch {
+        /* offline: they stay unread and get marked next time */
+      }
     }, 1500);
     return () => clearTimeout(t);
   }, [data, setUnread]);

@@ -59,10 +59,13 @@ export const PRESETS = [
 
 export function presetRange(key, todayIso) {
   const [y, m] = todayIso.split('-').map(Number);
-  if (key === 'month') return { from: iso(y, m - 1, 1), to: todayIso };
+  // Ranges that include this month run to its last day (or the year's), not today: rent added early for the
+  // 28th is already in the balances, so it belongs in "This month" too, or the total wouldn't match Home.
+  const endOfMonth = iso(y, m, 0);
+  if (key === 'month') return { from: iso(y, m - 1, 1), to: endOfMonth };
   if (key === 'last-month') return { from: iso(y, m - 2, 1), to: iso(y, m - 1, 0) };
-  if (key === '3-months') return { from: iso(y, m - 3, 1), to: todayIso }; // this month and the two before
-  if (key === 'year') return { from: iso(y, 0, 1), to: todayIso };
+  if (key === '3-months') return { from: iso(y, m - 3, 1), to: endOfMonth }; // this month and the two before
+  if (key === 'year') return { from: iso(y, 0, 1), to: iso(y, 12, 0) };
   return { from: '', to: '' };
 }
 

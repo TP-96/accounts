@@ -173,7 +173,7 @@ r.post('/bills/:id/pay-share', async (req, res) => {
 
 r.get('/recurring', async (req, res) => {
   const rows = await q.all('SELECT * FROM recurring_bills WHERE household_id = ? AND active = 1 ORDER BY next_date', hid(req));
-  res.json({ recurring: rows.map((x) => ({ id: x.id, frequency: x.frequency, nextDate: x.next_date, template: JSON.parse(x.template) })) });
+  res.json({ recurring: rows.map((x) => ({ id: x.id, frequency: x.frequency, nextDate: x.next_date, createdBy: x.created_by, template: JSON.parse(x.template) })) });
 });
 
 r.delete('/recurring/:id', async (req, res) => {
