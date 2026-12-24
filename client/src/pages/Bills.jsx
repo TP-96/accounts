@@ -120,7 +120,7 @@ export default function Bills() {
         ) : (
           <>
             {grouped.map(([ym, bills]) => (
-              <div key={ym}>
+              <div key={ym} className="month-group">
                 <h3 className="group-label">
                   <span>{monthName(ym)}</span>
                   <span className="muted">{money(monthTotal(bills))}</span>
