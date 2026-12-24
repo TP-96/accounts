@@ -285,14 +285,14 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
 
         <div className="field">
           <span id="split-label">How to split it</span>
-          <div className="segmented" role="group" aria-labelledby="split-label" style={{ alignSelf: 'flex-start', marginBottom: 6 }}>
+          <div className="segmented stretch" role="group" aria-labelledby="split-label">
             {SPLITS.map(([k, label]) => (
               <button key={k} type="button" aria-pressed={splitType === k} onClick={() => switchSplit(k)}>
                 {label}
               </button>
             ))}
           </div>
-          <p className="faint" style={{ margin: '0 0 6px' }}>{SPLIT_HELP[splitType]} Untick anyone who isn't sharing this bill.</p>
+          <p className="faint">{SPLIT_HELP[splitType]} Untick anyone who isn't sharing this bill.</p>
           <div className="people-pick">
             {members.map((m) => {
               const r = rows.find((x) => x.userId === m.id);
@@ -302,7 +302,7 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
                   <label className="check">
                     <input type="checkbox" checked={r.on} onChange={(e) => setRow(m.id, { on: e.target.checked })} />
                     <Avatar user={m} size="sm" />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label(m)}</span>
+                    <span>{label(m)}</span>
                   </label>
                   {r.on && splitType === 'exact' && (
                     <div className="input-money share-input">
@@ -357,7 +357,7 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
           </label>
         )}
         {series && (
-          <label className="check also-future">
+          <label className="check panel dashed">
             <input type="checkbox" checked={alsoFuture} onChange={(e) => setAlsoFuture(e.target.checked)} />
             <span>
               Use these changes for future bills too

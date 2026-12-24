@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { useSession } from '../lib/session.jsx';
 import { timeAgo } from '../lib/format.js';
 import { Loading } from '../components/ui.jsx';
+import { Page, Section, Row, Empty } from '../components/page.jsx';
 import { useActions } from '../components/Layout.jsx';
 
 /** The house shopping list: one list everybody in the house shares, adds to and ticks off. */
@@ -92,15 +93,8 @@ export default function ShoppingList() {
   const who = (u) => (u?.id === user.id ? 'you' : u?.name);
 
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>Shopping list</h1>
-          <p className="muted">One list for the whole house. Add what's running out, and tick things off when you buy them.</p>
-        </div>
-      </div>
-
-      <form className="grocery-add" onSubmit={add}>
+    <Page title="Shopping list" sub="One list for the whole house. Add what's running out, and tick things off when you buy them.">
+      <form className="inline-form add-form" onSubmit={add}>
         <input
           ref={nameRef}
           className="input"
@@ -111,7 +105,7 @@ export default function ShoppingList() {
           aria-label="Item"
         />
         <input
-          className="input grocery-qty"
+          className="input qty"
           placeholder="How many? (2 L)"
           value={quantity}
           maxLength={30}
@@ -127,37 +121,32 @@ export default function ShoppingList() {
         <Loading />
       ) : (
         <>
-          <section className="section">
-            <div className="section-head">
-              <h2>To buy{toBuy.length ? ` (${toBuy.length})` : ''}</h2>
-            </div>
+          <Section title={`To buy${toBuy.length ? ` (${toBuy.length})` : ''}`}>
             {toBuy.length === 0 ? (
-              <div className="empty">
-                <h3>Nothing on the list</h3>
-                <p>Type something above, like milk or dish soap, and everyone in the house will see it.</p>
-              </div>
+              <Empty title="Nothing on the list">Type something above, like milk or dish soap, and everyone in the house will see it.</Empty>
             ) : (
-              <ul className="rows grocery-list">
+              <ul className="rows">
                 {toBuy.map((i) =>
                   editing === i.id ? (
                     <EditRow key={i.id} item={i} onCancel={() => setEditing(null)} onSave={async (p) => (await change(i, p)) && setEditing(null)} />
                   ) : (
-                    <Row key={i.id} item={i} meta={`Added by ${who(i.addedBy)}, ${timeAgo(i.createdAt)}`} onToggle={() => change(i, { checked: true })} onEdit={() => setEditing(i.id)} onRemove={() => remove(i)} />
+                    <ItemRow key={i.id} item={i} meta={`Added by ${who(i.addedBy)}, ${timeAgo(i.createdAt)}`} onToggle={() => change(i, { checked: true })} onEdit={() => setEditing(i.id)} onRemove={() => remove(i)} />
                   )
                 )}
               </ul>
             )}
-          </section>
+          </Section>
 
           {bought.length > 0 && (
-            <section className="section">
-              <div className="section-head">
-                <h2>Bought ({bought.length})</h2>
+            <Section
+              title={`Bought (${bought.length})`}
+              action={
                 <button className="btn-link" onClick={clearBought}>
                   Clear bought items
                 </button>
-              </div>
-              <p className="faint" style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              }
+            >
+              <div className="faint cluster section-note">
                 <span>Paid for these? Add the receipt as a bill so everyone pays their part.</span>
                 <button
                   type="button"
@@ -166,51 +155,56 @@ export default function ShoppingList() {
                 >
                   <ReceiptText size={15} /> Add as a bill
                 </button>
-              </p>
-              <ul className="rows grocery-list">
+              </div>
+              <ul className="rows">
                 {bought.map((i) => (
-                  <Row key={i.id} item={i} meta={i.checkedBy ? `Picked up by ${who(i.checkedBy)}, ${timeAgo(i.checkedAt)}` : 'Picked up'} onToggle={() => change(i, { checked: false })} onRemove={() => remove(i)} />
+                  <ItemRow key={i.id} item={i} meta={i.checkedBy ? `Picked up by ${who(i.checkedBy)}, ${timeAgo(i.checkedAt)}` : 'Picked up'} onToggle={() => change(i, { checked: false })} onRemove={() => remove(i)} />
                 ))}
               </ul>
-            </section>
+            </Section>
           )}
         </>
       )}
-    </>
+    </Page>
   );
 }
 
-function Row({ item, meta, onToggle, onEdit, onRemove }) {
+function ItemRow({ item, meta, onToggle, onEdit, onRemove }) {
   return (
-    <li className={`grocery-row${item.checked ? ' done' : ''}`}>
-      <button
-        type="button"
-        className="grocery-check"
-        role="checkbox"
-        aria-checked={item.checked}
-        aria-label={item.checked ? `Put ${item.name} back on the list` : `Tick off ${item.name}`}
-        onClick={onToggle}
-      >
-        {item.checked && <Check size={16} strokeWidth={3} />}
-      </button>
-      <div className="row-main">
-        <span className="row-title">
-          {item.name}
-          {item.quantity && <span className="grocery-amount"> · {item.quantity}</span>}
-        </span>
-        <span className="row-meta">{meta}</span>
-      </div>
-      <div className="row-end">
-        {onEdit && (
-          <button type="button" className="btn btn-ghost icon-btn" onClick={onEdit} aria-label={`Edit ${item.name}`} title="Edit">
-            <Pencil size={16} />
-          </button>
-        )}
-        <button type="button" className="btn btn-ghost icon-btn" onClick={onRemove} aria-label={`Remove ${item.name}`} title="Remove">
-          <Trash2 size={16} />
+    <Row
+      className={item.checked ? 'done' : ''}
+      lead={
+        <button
+          type="button"
+          className="tick"
+          role="checkbox"
+          aria-checked={item.checked}
+          aria-label={item.checked ? `Put ${item.name} back on the list` : `Tick off ${item.name}`}
+          onClick={onToggle}
+        >
+          {item.checked && <Check size={16} strokeWidth={3} />}
         </button>
-      </div>
-    </li>
+      }
+      title={
+        <>
+          {item.name}
+          {item.quantity && <span className="qty"> · {item.quantity}</span>}
+        </>
+      }
+      meta={meta}
+      end={
+        <>
+          {onEdit && (
+            <button type="button" className="btn btn-ghost icon-btn" onClick={onEdit} aria-label={`Edit ${item.name}`} title="Edit">
+              <Pencil size={16} />
+            </button>
+          )}
+          <button type="button" className="btn btn-ghost icon-btn" onClick={onRemove} aria-label={`Remove ${item.name}`} title="Remove">
+            <Trash2 size={16} />
+          </button>
+        </>
+      }
+    />
   );
 }
 
@@ -218,9 +212,9 @@ function EditRow({ item, onSave, onCancel }) {
   const [name, setName] = useState(item.name);
   const [quantity, setQuantity] = useState(item.quantity);
   return (
-    <li className="grocery-row">
+    <li className="row-edit">
       <form
-        className="grocery-add grocery-edit"
+        className="inline-form editing"
         onSubmit={(e) => {
           e.preventDefault();
           if (name.trim()) onSave({ name, quantity });
@@ -228,8 +222,8 @@ function EditRow({ item, onSave, onCancel }) {
         onKeyDown={(e) => e.key === 'Escape' && onCancel()}
       >
         <input className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label="Item" autoFocus />
-        <input className="input grocery-qty" value={quantity} maxLength={30} placeholder="How many? (2 L)" onChange={(e) => setQuantity(e.target.value)} aria-label="How many (optional)" />
-        <div className="inline-actions">
+        <input className="input qty" value={quantity} maxLength={30} placeholder="How many? (2 L)" onChange={(e) => setQuantity(e.target.value)} aria-label="How many (optional)" />
+        <div className="actions">
           <button className="btn btn-primary btn-sm" disabled={!name.trim()}>
             Save
           </button>

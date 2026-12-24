@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LogOut, Palette, Settings as Cog, User } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useSession } from '../lib/session.jsx';
-import { Avatar } from './ui.jsx';
+import { Avatar, useDismiss } from './ui.jsx';
 
 /** Tap your initials (top right) for your account: settings, appearance and signing out. */
 export default function AccountMenu() {
@@ -13,17 +13,7 @@ export default function AccountMenu() {
   const box = useRef(null);
   const nav = useNavigate();
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const away = (e) => box.current && !box.current.contains(e.target) && setOpen(false);
-    const esc = (e) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('pointerdown', away);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('pointerdown', away);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
+  useDismiss(open, () => setOpen(false), box);
 
   const signOut = async () => {
     setBusy(true);
@@ -39,32 +29,32 @@ export default function AccountMenu() {
   };
 
   return (
-    <div className="account-switch" ref={box}>
+    <div className="menu-anchor" ref={box}>
       <button type="button" className="account-btn" aria-haspopup="menu" aria-expanded={open} aria-label="Your account" title="Your account" onClick={() => setOpen((o) => !o)}>
         <Avatar user={user} />
       </button>
       {open && (
-        <div className="house-menu account-menu" role="menu">
-          <div className="account-head">
+        <div className="menu end" role="menu">
+          <div className="menu-person">
             <Avatar user={user} />
-            <span style={{ minWidth: 0 }}>
+            <span>
               <strong>{user.name}</strong>
               <small>{user.email}</small>
             </span>
           </div>
-          <div className="house-menu-foot">
-            <Link to="/settings" role="menuitem" onClick={() => setOpen(false)}>
+          <div className="menu-group">
+            <Link to="/settings" className="menu-item" role="menuitem" onClick={() => setOpen(false)}>
               <User size={16} /> Profile
             </Link>
-            <Link to="/settings?s=appearance" role="menuitem" onClick={() => setOpen(false)}>
+            <Link to="/settings?s=appearance" className="menu-item" role="menuitem" onClick={() => setOpen(false)}>
               <Palette size={16} /> Appearance
             </Link>
-            <Link to="/settings" role="menuitem" onClick={() => setOpen(false)}>
+            <Link to="/settings" className="menu-item" role="menuitem" onClick={() => setOpen(false)}>
               <Cog size={16} /> All settings
             </Link>
           </div>
-          <div className="house-menu-foot">
-            <button type="button" role="menuitem" className="signout-item" onClick={signOut} disabled={busy}>
+          <div className="menu-group">
+            <button type="button" role="menuitem" className="menu-item danger" onClick={signOut} disabled={busy}>
               <LogOut size={16} /> {busy ? 'Signing out…' : 'Sign out'}
             </button>
           </div>

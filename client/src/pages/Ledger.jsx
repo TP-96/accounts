@@ -7,6 +7,7 @@ import { money, shortDate, today } from '../lib/format.js';
 import { readRange, ledgerPath, dayBefore, emptyRangeText, PRESETS, presetRange, whichPreset, rangeLabel } from '../lib/dateRange.js';
 import MoneyTabs from '../components/MoneyTabs.jsx';
 import { Avatar, Loading } from '../components/ui.jsx';
+import { Page, Empty } from '../components/page.jsx';
 
 export default function Ledger() {
   const { user, household, memberById, toast } = useSession();
@@ -51,68 +52,65 @@ export default function Ledger() {
   const runningLabel = 'Balance after';
 
   return (
-    <>
-      <MoneyTabs />
-      <div className="page-head">
-        <div>
-          <h1>Ledger</h1>
-          <p className="muted">Every bill and payment, and how each one changed what you owe or are owed.</p>
-        </div>
+    <Page
+      title="Ledger"
+      sub="Every bill and payment, and how each one changed what you owe or are owed."
+      actions={
         <button className="btn" onClick={() => downloadExport().catch((e) => toast(e.message))}>
           <Download size={18} /> Export to Excel
         </button>
-      </div>
-
+      }
+      tabs={<MoneyTabs />}
+    >
       <section>
-        <div className="toolbar" style={{ alignItems: 'center' }}>
-          <label htmlFor="viewas" className="muted" style={{ fontWeight: 600 }}>
-            Whose balance
-          </label>
-          <select id="viewas" className="select" style={{ width: 'auto', maxWidth: '100%' }} value={as} onChange={(e) => set({ as: e.target.value, with: '' })}>
-            {household.members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.id === user.id ? `${m.name} (you)` : m.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <fieldset className="date-range">
-          <legend className="sr-only">Dates to show</legend>
+        <div className="toolbar">
           <label className="field">
-            <span>Show</span>
-            <select className="select" value={picking ? 'custom' : preset} onChange={(e) => choose(e.target.value)}>
-              {PRESETS.map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
+            <span>Whose balance</span>
+            <select id="viewas" className="select" value={as} onChange={(e) => set({ as: e.target.value, with: '' })}>
+              {household.members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.id === user.id ? `${m.name} (you)` : m.name}
                 </option>
               ))}
-              <option value="custom">Pick dates…</option>
             </select>
           </label>
-          {picking && (
-            <>
-              <label className="field">
-                <span>From</span>
-                <input type="date" className="input" value={from} max={to || undefined} onChange={(e) => set({ from: e.target.value })} />
-              </label>
-              <label className="field">
-                <span>To</span>
-                <input type="date" className="input" value={to} min={from || undefined} onChange={(e) => set({ to: e.target.value })} />
-              </label>
-            </>
-          )}
-        </fieldset>
-        <p className="faint" style={{ margin: '-4px 0 14px' }}>{rangeLabel(from, to)}</p>
+          <fieldset className="contents">
+            <legend className="sr-only">Dates to show</legend>
+            <label className="field">
+              <span>Show</span>
+              <select className="select" value={picking ? 'custom' : preset} onChange={(e) => choose(e.target.value)}>
+                {PRESETS.map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+                <option value="custom">Pick dates…</option>
+              </select>
+            </label>
+            {picking && (
+              <>
+                <label className="field">
+                  <span>From</span>
+                  <input type="date" className="input" value={from} max={to || undefined} onChange={(e) => set({ from: e.target.value })} />
+                </label>
+                <label className="field">
+                  <span>To</span>
+                  <input type="date" className="input" value={to} min={from || undefined} onChange={(e) => set({ to: e.target.value })} />
+                </label>
+              </>
+            )}
+          </fieldset>
+        </div>
+        <p className="faint range-label">{rangeLabel(from, to)}</p>
 
-        <div className="pair-tabs" role="group" aria-label="Filter by roommate">
-          <button className="pair-tab" aria-pressed={!withId} onClick={() => set({ with: '' })}>
+        <div className="tabs scroll" role="group" aria-label="Filter by roommate">
+          <button type="button" aria-pressed={!withId} onClick={() => set({ with: '' })}>
             Everyone
           </button>
           {others.map((m) => {
             const t = pairTotals.get(m.id) || 0;
             return (
-              <button key={m.id} className="pair-tab" aria-pressed={withId === m.id} onClick={() => set({ with: m.id })}>
+              <button type="button" key={m.id} aria-pressed={withId === m.id} onClick={() => set({ with: m.id })}>
                 <Avatar user={m} size="sm" />
                 {m.name}
                 <span className={`sub ${t > 0 ? 'owed' : t < 0 ? 'owe' : 'faint'}`}>{t === 0 ? 'even' : t > 0 ? `owes ${you ? 'you' : viewer.name} ${money(t)}` : `${you ? 'you owe' : `${viewer.name} owes`} ${money(t)}`}</span>
@@ -121,52 +119,49 @@ export default function Ledger() {
           })}
         </div>
 
-        <p className="faint" style={{ margin: '0 0 10px' }}>
+        <p className="faint legend-note">
           <span className="owed">Green +</span> means the balance moved {you ? 'your' : `${viewer.name}'s`} way. <span className="owe">Red −</span> means it moved the other way, for example {you ? 'your share of a bill, or a roommate paying you back' : `${viewer.name}'s share of a bill, or someone paying ${viewer.name} back`}.
         </p>
         {!data ? (
           <Loading />
         ) : rows.length === 0 ? (
-          <div className="empty">
-            <h3>{filtered ? 'Nothing in these dates' : 'Nothing here yet'}</h3>
-            <p>
-              {filtered
+          <Empty title={filtered ? 'Nothing in these dates' : 'Nothing here yet'}>
+            {filtered
                 ? `${emptyRangeText(from, to)}${from ? ` The balance going in was ${money(opening, { signed: true })}.` : ''}`
                 : `Bills and payments between ${counterpart ? `${you ? 'you' : viewer.name} and ${counterpart.name}` : 'roommates'} will show up here.`}
-            </p>
-          </div>
+          </Empty>
         ) : (
           <div className="table-wrap">
-            <table className="ledger">
+            <table className="table">
               <thead>
                 <tr>
                   <th>Date</th>
                   <th>Item</th>
-                  {!withId && <th className="col-with">With</th>}
+                  {!withId && <th className="hide-sm">With</th>}
                   <th className="r">Change</th>
-                  <th className="r col-run">{runningLabel}</th>
+                  <th className="r hide-sm">{runningLabel}</th>
                 </tr>
               </thead>
               <tbody>
                 {from && (
                   <tr className="opening">
-                    <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                    <td className="nowrap">
                       {shortDate(dayBefore(from))}
                     </td>
                     <td>
                       <span>Balance going in</span>
                       <div className="faint">Everything before {shortDate(from)}</div>
                     </td>
-                    {!withId && <td className="col-with" />}
+                    {!withId && <td className="hide-sm" />}
                     <td className={`r ${opening > 0 ? 'owed' : opening < 0 ? 'owe' : ''}`}>
                       <span className="show-sm-inline">{money(opening, { signed: true })}</span>
                     </td>
-                    <td className="r col-run">{money(opening, { signed: true })}</td>
+                    <td className="r hide-sm">{money(opening, { signed: true })}</td>
                   </tr>
                 )}
                 {rows.map((r) => (
                   <tr key={`${r.kind}-${r.refId}-${r.counterpart.id}`}>
-                    <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                    <td className="nowrap">
                       {shortDate(r.date)}
                     </td>
                     <td>
@@ -174,18 +169,18 @@ export default function Ledger() {
                       {r.kind === 'bill' ? <Link to={`/bills/${r.refId}`}>{r.title}</Link> : r.title !== 'Payment' && <span>{r.title}</span>}
                       <div className="faint">{you ? r.detail : r.detail.replace(/\byou\b/gi, viewer.name).replace(/\bYour\b/, `${viewer.name}'s`)}</div>
                     </td>
-                    {!withId && <td className="col-with">{r.counterpart.name}</td>}
+                    {!withId && <td className="hide-sm">{r.counterpart.name}</td>}
                     <td className={`r ${r.effectCents > 0 ? 'owed' : 'owe'}`}>
                       {money(r.effectCents, { signed: true })}
                       <div className="faint show-sm run-sm">Balance {money(r.runningCents, { signed: true })}</div>
                     </td>
-                    <td className="r col-run">{money(r.runningCents, { signed: true })}</td>
+                    <td className="r hide-sm">{money(r.runningCents, { signed: true })}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={2} className="foot-label">
+                  <td colSpan={2}>
                     {to && <div className="faint foot-asof">On {shortDate(to)}</div>}
                     {final === 0
                       ? 'All square'
@@ -197,11 +192,11 @@ export default function Ledger() {
                           ? `The house owes ${you ? 'you' : viewer.name} ${money(final)}`
                           : `${you ? 'You owe' : `${viewer.name} owes`} the house ${money(final)}`}
                   </td>
-                  {!withId && <td className="col-with" />}
+                  {!withId && <td className="hide-sm" />}
                   <td className={`r ${final > 0 ? 'owed' : final < 0 ? 'owe' : ''}`}>
                     <span className="show-sm-inline">{money(final, { signed: true })}</span>
                   </td>
-                  <td className={`r col-run ${final > 0 ? 'owed' : final < 0 ? 'owe' : ''}`}>
+                  <td className={`r hide-sm ${final > 0 ? 'owed' : final < 0 ? 'owe' : ''}`}>
                     <span>{money(final, { signed: true })}</span>
                   </td>
                 </tr>
@@ -210,6 +205,6 @@ export default function Ledger() {
           </div>
         )}
       </section>
-    </>
+    </Page>
   );
 }

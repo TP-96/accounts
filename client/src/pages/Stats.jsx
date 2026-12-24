@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useSession, useData } from '../lib/session.jsx';
 import { money, shortDate, CATEGORY_LABELS } from '../lib/format.js';
 import { MonthlyChart, HBarChart, monthLabel } from '../components/Charts.jsx';
 import { Avatar, Loading } from '../components/ui.jsx';
+import { Page, Section, Row, Empty } from '../components/page.jsx';
 
 const RANGES = [
   ['3', '3 months'],
@@ -39,23 +40,22 @@ export default function Stats() {
   };
 
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>Stats</h1>
-          <p className="muted">Where the house's money goes, and your part of it.</p>
+    <Page
+      title="Stats"
+      sub="Where the house's money goes, and your part of it."
+      tabs={
+        <div className="tabs" role="tablist" aria-label="Stats view">
+          <button role="tab" aria-selected={tab === 'overview'} onClick={() => go({ tab: null, month: null })}>
+            Overview
+          </button>
+          <button role="tab" aria-selected={tab === 'month'} onClick={() => go({ tab: 'month' })}>
+            Month
+          </button>
         </div>
-      </div>
-      <div className="tabs" role="tablist" aria-label="Stats view">
-        <button role="tab" aria-selected={tab === 'overview'} onClick={() => go({ tab: null, month: null })}>
-          Overview
-        </button>
-        <button role="tab" aria-selected={tab === 'month'} onClick={() => go({ tab: 'month' })}>
-          Month
-        </button>
-      </div>
+      }
+    >
       {tab === 'overview' ? <Overview openMonth={(ym) => go({ tab: 'month', month: ym })} /> : <MonthView ym={params.get('month') || thisYm()} setMonth={(ym) => go({ month: ym })} />}
-    </>
+    </Page>
   );
 }
 
@@ -88,7 +88,7 @@ function Overview({ openMonth }) {
 
   return (
     <>
-      <div className="segmented range-picker" role="group" aria-label="Time range" style={{ margin: '4px 0 18px' }}>
+      <div className="segmented stretch range-picker" role="group" aria-label="Time range">
         {RANGES.map(([k, label]) => (
           <button key={k} type="button" aria-pressed={range === k} onClick={() => pick(k)}>
             {label}
@@ -99,14 +99,11 @@ function Overview({ openMonth }) {
       {!data ? (
         <Loading />
       ) : s.houseCents === 0 ? (
-        <div className="empty">
-          <h3>Nothing to chart yet</h3>
-          <p>Once bills are added, you'll see where the money goes here.</p>
-        </div>
+        <Empty title="Nothing to chart yet">Once bills are added, you'll see where the money goes here.</Empty>
       ) : (
         <>
-          <section className="section" style={{ paddingTop: 8 }}>
-            <div className="figures figures-3">
+          <section className="section">
+            <div className="figures">
               <div className="figure">
                 <span className="figure-label">Your share</span>
                 <span className="figure-value">{money(s.myShareCents)}</span>
@@ -126,23 +123,24 @@ function Overview({ openMonth }) {
               </div>
             </div>
             {s.recurringMonthlyCents > 0 && many && (
-              <p className="faint" style={{ marginTop: 14 }}>
+              <p className="faint">
                 Repeating bills (rent, internet and so on) come to {money(s.recurringMonthlyCents)} a month for the house, {money(s.recurringMyMonthlyCents)} of it yours.
               </p>
             )}
           </section>
 
-          <section className="section">
-            <div className="section-head">
-              <h2>By month</h2>
-              {many && (
+          <Section
+            title="By month"
+            action={
+              many && (
                 <button className="btn-link" onClick={() => setAsTable((v) => !v)}>
                   {asTable ? 'Show as chart' : 'Show as table'}
                 </button>
-              )}
-            </div>
+              )
+            }
+          >
             {!many ? (
-              <p className="muted" style={{ maxWidth: '58ch' }}>
+              <p className="muted measure">
                 There's only one month of bills so far. The monthly chart appears once there's a second month, and you can open this month in detail on the Month tab.{' '}
                 <button className="btn-link" onClick={() => openMonth(data.months[0].month)}>
                   See {monthLabel(data.months[0].month, true)}
@@ -150,7 +148,7 @@ function Overview({ openMonth }) {
               </p>
             ) : asTable ? (
               <div className="table-wrap">
-                <table className="ledger compact-sm">
+                <table className="table compact">
                   <thead>
                     <tr>
                       <th>Month</th>
@@ -184,16 +182,13 @@ function Overview({ openMonth }) {
                   </span>
                 </div>
                 <MonthlyChart months={data.months} onPick={openMonth} />
-                <p className="faint" style={{ marginTop: 6 }}>Tap a month to see it in detail.</p>
+                <p className="faint">Tap a month to see it in detail.</p>
               </>
             )}
-          </section>
+          </Section>
 
-          <div className="two-col section">
-            <div>
-              <div className="section-head">
-                <h2>Where the money goes</h2>
-              </div>
+          <div className="split section">
+            <Section title="Where the money goes">
               <HBarChart
                 rows={data.byCategory.map((c) => ({
                   key: c.category,
@@ -202,27 +197,20 @@ function Overview({ openMonth }) {
                   value: c.totalCents,
                 }))}
               />
-            </div>
-            <aside className="aside">
-              <div className="section-head">
-                <h2>Biggest bills</h2>
-              </div>
+            </Section>
+            <Section as="aside" className="split-aside" title="Biggest bills">
               <ul className="rows">
                 {data.biggest.map((b) => (
-                  <li key={b.id}>
-                    <Link to={`/bills/${b.id}`} className="row no-date">
-                      <span className="row-main">
-                        <span className="row-title">{b.title}</span>
-                        <span className="row-meta">
-                          {shortDate(b.date)}, paid by {b.paidBy === user.id ? 'you' : memberById(b.paidBy)?.name || 'a former roommate'}
-                        </span>
-                      </span>
-                      <span className="row-amt">{money(b.amountCents)}</span>
-                    </Link>
-                  </li>
+                  <Row
+                    key={b.id}
+                    to={`/bills/${b.id}`}
+                    title={b.title}
+                    meta={`${shortDate(b.date)}, paid by ${b.paidBy === user.id ? 'you' : memberById(b.paidBy)?.name || 'a former roommate'}`}
+                    amount={money(b.amountCents)}
+                  />
                 ))}
               </ul>
-            </aside>
+            </Section>
           </div>
 
           <PeopleTable title="Who pays up front" people={data.byPerson} note="A plus means they've been covering for the house; a minus means others have been covering for them, before any paying back." />
@@ -235,17 +223,9 @@ function Overview({ openMonth }) {
 function PeopleTable({ title, people, note }) {
   const { user } = useSession();
   return (
-    <section className="section">
-      <div className="section-head">
-        <h2>{title}</h2>
-      </div>
-      {note && (
-        <p className="faint" style={{ marginBottom: 12, maxWidth: '64ch' }}>
-          {note}
-        </p>
-      )}
+    <Section title={title} note={note}>
       <div className="table-wrap">
-        <table className="ledger compact-sm">
+        <table className="table compact">
           <thead>
             <tr>
               <th>Roommate</th>
@@ -260,7 +240,7 @@ function PeopleTable({ title, people, note }) {
               return (
                 <tr key={p.user.id}>
                   <td>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                    <span className="person">
                       <Avatar user={p.user} size="sm" />
                       {p.user.id === user.id ? `${p.user.name} (you)` : p.user.name}
                       {!p.current && <span className="faint">moved out</span>}
@@ -275,7 +255,7 @@ function PeopleTable({ title, people, note }) {
           </tbody>
         </table>
       </div>
-    </section>
+    </Section>
   );
 }
 
@@ -310,14 +290,11 @@ function MonthView({ ym, setMonth }) {
       {!data ? (
         <Loading />
       ) : data.summary.billCount === 0 ? (
-        <div className="empty">
-          <h3>No bills in {longName(ym)}</h3>
-          <p>{data.nextMonth || data.prevMonth ? 'Use the arrows to look at another month.' : 'Add a bill and it shows up here.'}</p>
-        </div>
+        <Empty title={`No bills in ${longName(ym)}`}>{data.nextMonth || data.prevMonth ? 'Use the arrows to look at another month.' : 'Add a bill and it shows up here.'}</Empty>
       ) : (
         <>
-          <section className="section" style={{ paddingTop: 8 }}>
-            <div className="figures figures-3">
+          <section className="section">
+            <div className="figures">
               <div className="figure">
                 <span className="figure-label">The house spent</span>
                 <span className="figure-value">{money(data.summary.houseCents)}</span>
@@ -342,11 +319,8 @@ function MonthView({ ym, setMonth }) {
             </div>
           </section>
 
-          <div className="two-col section">
-            <div>
-              <div className="section-head">
-                <h2>Where it went</h2>
-              </div>
+          <div className="split section">
+            <Section title="Where it went">
               <HBarChart
                 rows={data.byCategory.map((c) => ({
                   key: c.category,
@@ -355,31 +329,23 @@ function MonthView({ ym, setMonth }) {
                   value: c.totalCents,
                 }))}
               />
-            </div>
-            <aside className="aside">
-              <div className="section-head">
-                <h2>Bills in {monthLabel(ym, true).split(' ')[0]}</h2>
-              </div>
+            </Section>
+            <Section as="aside" className="split-aside" title={`Bills in ${monthLabel(ym, true).split(' ')[0]}`}>
               <ul className="rows">
                 {data.bills.map((b) => (
-                  <li key={b.id}>
-                    <Link to={`/bills/${b.id}`} className="row">
-                      <span className="row-date">{shortDate(b.date)}</span>
-                      <span className="row-main">
-                        <span className="row-title">{b.title}</span>
-                        <span className="row-meta">
-                          {CATEGORY_LABELS[b.category] || b.category} · paid by {b.paidBy === user.id ? 'you' : memberById(b.paidBy)?.name || 'a former roommate'}
-                        </span>
-                      </span>
-                      <span className="row-amt">
-                        {money(b.amountCents)}
-                        <small>{b.myShareCents ? `yours ${money(b.myShareCents)}` : 'not on it'}</small>
-                      </span>
-                    </Link>
-                  </li>
+                  <Row
+                    key={b.id}
+                    to={`/bills/${b.id}`}
+                    className="has-date"
+                    date={shortDate(b.date)}
+                    title={b.title}
+                    meta={`${CATEGORY_LABELS[b.category] || b.category} · paid by ${b.paidBy === user.id ? 'you' : memberById(b.paidBy)?.name || 'a former roommate'}`}
+                    amount={money(b.amountCents)}
+                    amountSub={b.myShareCents ? `yours ${money(b.myShareCents)}` : 'not on it'}
+                  />
                 ))}
               </ul>
-            </aside>
+            </Section>
           </div>
 
           <PeopleTable title={`Who paid in ${monthLabel(ym, true).split(' ')[0]}`} people={data.byPerson} />

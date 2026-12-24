@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Pencil, Trash2, Check, Repeat } from 'lucide-react';
+import { Pencil, Trash2, Check, Repeat } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useSession, useData } from '../lib/session.jsx';
 import { money, shortDate, CATEGORY_LABELS, timeAgo, today } from '../lib/format.js';
 import { useActions } from '../components/Layout.jsx';
 import { Avatar, Loading, Modal } from '../components/ui.jsx';
+import { Page, Section, Row, Empty } from '../components/page.jsx';
 
 const SPLIT_LABEL = { equal: 'Split equally', exact: 'Split by amount', percent: 'Split by percent', shares: 'Split by shares' };
 
@@ -20,13 +21,16 @@ export default function BillDetail() {
 
   if (error)
     return (
-      <div className="empty">
-        <h3>That bill doesn't exist anymore</h3>
-        <p>It may have been deleted.</p>
-        <Link to="/bills" className="btn">
-          Back to bills
-        </Link>
-      </div>
+      <Empty
+        title="That bill doesn't exist anymore"
+        action={
+          <Link to="/bills" className="btn">
+            Back to bills
+          </Link>
+        }
+      >
+        It may have been deleted.
+      </Empty>
     );
   if (!data) return <Loading />;
   const b = data.bill;
@@ -58,103 +62,97 @@ export default function BillDetail() {
   };
 
   return (
-    <>
-      <Link to="/bills" className="btn btn-ghost btn-sm" style={{ marginBottom: 16, paddingLeft: 4 }}>
-        <ArrowLeft size={16} /> Bills
-      </Link>
-
-      <div className="page-head" style={{ alignItems: 'flex-start' }}>
-        <div style={{ minWidth: 0 }}>
-          <h1>{b.title}</h1>
-          <p className="muted">
-            {CATEGORY_LABELS[b.category]}, {shortDate(b.date)}
-            {b.recurringId && (
-              <>
-                {', '}
-                <Repeat size={13} style={{ verticalAlign: '-1px' }} /> repeats
-              </>
-            )}
-          </p>
-        </div>
-        {b.createdBy === user.id || isAdmin ? (
-          <div className="inline-actions">
+    <Page
+      back={{ to: '/bills', label: 'Bills' }}
+      title={b.title}
+      sub={
+        <>
+          {CATEGORY_LABELS[b.category]}, {shortDate(b.date)}
+          {b.recurringId && (
+            <>
+              {', '}
+              <Repeat size={13} className="inline-icon" /> repeats
+            </>
+          )}
+        </>
+      }
+      actions={
+        b.createdBy === user.id || isAdmin ? (
+          <>
             <button className="btn btn-sm" onClick={() => actions.editBill(b)}>
               <Pencil size={15} /> Edit
             </button>
             <button className="btn btn-sm btn-danger" onClick={() => setConfirmDelete(true)}>
               <Trash2 size={15} /> Delete
             </button>
-          </div>
+          </>
         ) : (
-          <p className="faint" style={{ maxWidth: '26ch', fontSize: '0.875rem', margin: 0 }}>
+          <p className="faint">
             {household.members.some((m) => m.id === b.createdBy)
               ? `Only ${creator?.name || 'the person who added it'} or a house admin can edit or delete this bill.`
               : `${creator?.name || 'Whoever added it'} has moved out, so only a house admin can edit or delete this bill now.`}{' '}
             Leave a comment below to ask for a change.
           </p>
-        )}
-      </div>
-
-      <div className="two-col">
-        <section>
+        )
+      }
+    >
+      <div className="split">
+        <div>
           <div className="bill-amt">{money(b.amountCents)}</div>
-          <p className="muted" style={{ margin: '6px 0 20px' }}>
+          <p className="muted bill-paid">
             Paid by <strong>{b.paidBy === user.id ? 'you' : payer?.name || 'a former roommate'}</strong>. {SPLIT_LABEL[b.splitType]} between {b.shares.length}.
           </p>
-          {b.description && <p className="desc" style={{ marginBottom: 24 }}>{b.description}</p>}
+          {b.description && <p className="desc">{b.description}</p>}
 
-          <div className="month-label">Who still owes what</div>
-          <ul className="rows">
-            {b.shares.map((s) => {
-              const isPayer = s.userId === b.paidBy;
-              const outstanding = s.shareCents - s.paidCents;
-              const settled = isPayer || outstanding <= 0;
-              const canPay = !settled && s.userId === user.id;
-              return (
-                <li key={s.userId} className="row with-avatar">
-                  <Avatar user={{ name: s.name, color: s.color }} />
-                  <span className="row-main">
-                    <span className="row-title">{s.userId === user.id ? `${s.name} (you)` : s.name}</span>
-                    <span className="row-meta">
-                      Share {money(s.shareCents)}
-                      {s.percent != null ? `, ${s.percent}%` : ''}
-                      {s.units != null ? `, ${s.units} ${s.units === 1 ? 'share' : 'shares'}` : ''}
-                    </span>
-                  </span>
-                  <span className="row-end">
-                    {isPayer ? (
-                      <span className="tag tag-neutral">Paid the bill</span>
-                    ) : settled ? (
-                      <span className="tag tag-paid">
-                        <Check size={14} /> Settled
-                      </span>
-                    ) : canPay ? (
-                      <button className="btn btn-sm btn-primary" disabled={busy === s.userId} onClick={() => payShare(s.userId)}>
-                        {`I paid ${money(outstanding)}`}
-                      </button>
-                    ) : (
-                      <span className="tag tag-due">Owes {money(outstanding)}</span>
-                    )}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          <Section title="Who still owes what">
+            <ul className="rows">
+              {b.shares.map((s) => {
+                const isPayer = s.userId === b.paidBy;
+                const outstanding = s.shareCents - s.paidCents;
+                const settled = isPayer || outstanding <= 0;
+                const canPay = !settled && s.userId === user.id;
+                return (
+                  <Row
+                    key={s.userId}
+                    lead={<Avatar user={{ name: s.name, color: s.color }} />}
+                    title={s.userId === user.id ? `${s.name} (you)` : s.name}
+                    meta={`Share ${money(s.shareCents)}${s.percent != null ? `, ${s.percent}%` : ''}${s.units != null ? `, ${s.units} ${s.units === 1 ? 'share' : 'shares'}` : ''}`}
+                    end={
+                      isPayer ? (
+                        <span className="tag tag-neutral">Paid the bill</span>
+                      ) : settled ? (
+                        <span className="tag tag-paid">
+                          <Check size={14} /> Settled
+                        </span>
+                      ) : canPay ? (
+                        <button className="btn btn-sm btn-primary" disabled={busy === s.userId} onClick={() => payShare(s.userId)}>
+                          {`I paid ${money(outstanding)}`}
+                        </button>
+                      ) : (
+                        <span className="tag tag-due">Owes {money(outstanding)}</span>
+                      )
+                    }
+                  />
+                );
+              })}
+            </ul>
+          </Section>
 
           <Comments billId={b.id} />
-        </section>
-        <aside className="aside">
-          <h3 style={{ marginBottom: 8 }}>About this bill</h3>
-          <p className="faint">
-            Added by {creator?.name || 'a former roommate'} {timeAgo(b.createdAt)}
-            {b.updatedAt && `, edited ${timeAgo(b.updatedAt)}`}.
-          </p>
-          <p className="faint" style={{ marginTop: 10 }}>
-            {b.paidBy === user.id
-              ? 'A roommate\'s share shows as settled once they\'ve paid you back, however they did it ("I paid" on this bill, "Pay back" on the home page, or a recorded payment), or once it\'s cancelled out by money you owe them for other bills.'
-              : `Tap "I paid" once you've sent ${payer?.name || 'them'} your share. Paid them back some other way, like "Pay back" on the home page? That counts here too, oldest bills first. Money ${payer?.name || 'they'} owes you for other bills cancels out your share as well.`}
-          </p>
-        </aside>
+        </div>
+        <Section as="aside" className="split-aside" title="About this bill">
+          <div className="stack tight">
+            <p className="faint">
+              Added by {creator?.name || 'a former roommate'} {timeAgo(b.createdAt)}
+              {b.updatedAt && `, edited ${timeAgo(b.updatedAt)}`}.
+            </p>
+            <p className="faint">
+              {b.paidBy === user.id
+                ? 'A roommate\'s share shows as settled once they\'ve paid you back, however they did it ("I paid" on this bill, "Pay back" on the home page, or a recorded payment), or once it\'s cancelled out by money you owe them for other bills.'
+                : `Tap "I paid" once you've sent ${payer?.name || 'them'} your share. Paid them back some other way, like "Pay back" on the home page? That counts here too, oldest bills first. Money ${payer?.name || 'they'} owes you for other bills cancels out your share as well.`}
+            </p>
+          </div>
+        </Section>
       </div>
 
       {confirmDelete && (
@@ -177,7 +175,7 @@ export default function BillDetail() {
           </p>
         </Modal>
       )}
-    </>
+    </Page>
   );
 }
 
@@ -213,8 +211,7 @@ function Comments({ billId }) {
   }
 
   return (
-    <div style={{ marginTop: 30 }}>
-      <div className="month-label">Comments</div>
+    <Section title="Comments">
       {data?.comments.length ? (
         <ul className="comments">
           {data.comments.map((c) => (
@@ -235,7 +232,7 @@ function Comments({ billId }) {
           ))}
         </ul>
       ) : (
-        <p className="faint" style={{ padding: '12px 0' }}>
+        <p className="faint">
           No comments yet. Ask a question or leave a note; everyone on this bill gets notified.
         </p>
       )}
@@ -253,6 +250,6 @@ function Comments({ billId }) {
           Post comment
         </button>
       </form>
-    </div>
+    </Section>
   );
 }

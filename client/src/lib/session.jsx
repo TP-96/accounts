@@ -134,15 +134,27 @@ export function useData(url, deps = []) {
   return { data, error, loading: !data && !error };
 }
 
+/*
+ * Light or dark is always written on <html data-theme="light|dark">, even for "Match device", so the stylesheet
+ * only has to describe each mode once. index.html does the same before the first paint.
+ */
+const darkQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+const savedTheme = () => {
+  try {
+    return localStorage.getItem('hearth-theme') || 'system';
+  } catch {
+    return 'system';
+  }
+};
+export function applyTheme(t = savedTheme()) {
+  const dark = t === 'dark' || (t !== 'light' && !!darkQuery?.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+// "Match device": follow the device when it switches between light and dark (for example at sunset).
+darkQuery?.addEventListener?.('change', () => applyTheme());
+
 export function useTheme() {
-  const read = () => {
-    try {
-      return localStorage.getItem('hearth-theme') || 'system';
-    } catch {
-      return 'system';
-    }
-  };
-  const [theme, setThemeState] = useState(read);
+  const [theme, setThemeState] = useState(savedTheme);
   const setTheme = (t) => {
     setThemeState(t);
     try {
@@ -151,8 +163,7 @@ export function useTheme() {
     } catch {
       /* storage blocked */
     }
-    if (t === 'system') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = t;
+    applyTheme(t);
   };
   return [theme, setTheme];
 }

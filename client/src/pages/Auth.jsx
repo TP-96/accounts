@@ -106,7 +106,7 @@ export default function Auth() {
   return (
     <div className="auth">
       <section className="auth-side">
-        <div className="brand" style={{ justifyContent: 'space-between' }}>
+        <div className="bar">
           <span className="brand">
             <Logo />
             <span className="brand-text">
@@ -119,7 +119,7 @@ export default function Auth() {
           <h1>The house account book.</h1>
           <p>Write down what you paid for, split it with the people it's for, and always know who owes who. No limits, no ads.</p>
         </div>
-        <div className="sample" aria-hidden="true">
+        <div className="panel sample" aria-hidden="true">
           <div className="sample-head">Maya's statement</div>
           <div className="sample-row">
             <span>Sterling owes you</span>
@@ -143,13 +143,13 @@ export default function Auth() {
       <section className="auth-form">
         <div className="auth-card">
           {deleted && (
-            <p className="note" role="status" style={{ marginTop: 0, marginBottom: 24 }}>
+            <p className="note" role="status">
               Your account was deleted. Thanks for using Hearth.
             </p>
           )}
           {step === 'start' && (
             <>
-              <div className="segmented auth-tabs" role="group" aria-label="Sign in or create an account">
+              <div className="segmented stretch auth-tabs" role="group" aria-label="Sign in or create an account">
                 <button type="button" aria-pressed={mode === 'login'} onClick={() => go('start', 'login')}>
                   Sign in
                 </button>
@@ -158,7 +158,7 @@ export default function Auth() {
                 </button>
               </div>
               <h2>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
-              <p className="muted" style={{ marginBottom: 24 }}>
+              <p className="muted lede">
                 {mode === 'login'
                   ? "We'll email you a 6-digit code. No password needed."
                   : invite
@@ -179,7 +179,7 @@ export default function Auth() {
                 {mode === 'register' && (
                   <label className="field">
                     <span>House invite code (if you have one)</span>
-                    <input className="input" value={form.inviteCode} onChange={set('inviteCode')} placeholder="e.g. 7F3A9C21" style={{ textTransform: 'uppercase', letterSpacing: '0.08em' }} />
+                    <input className="input uppercase-code" value={form.inviteCode} onChange={set('inviteCode')} placeholder="e.g. 7F3A9C21" />
                   </label>
                 )}
                 <ErrorNote error={error} />
@@ -200,7 +200,7 @@ export default function Auth() {
           {step === 'code' && (
             <>
               <h2>Check your email</h2>
-              <p className="muted" style={{ marginBottom: 24 }}>
+              <p className="muted lede">
                 We sent a 6-digit code to <strong>{form.email}</strong>. It works for 10 minutes.
               </p>
               <form className="form-grid" onSubmit={onSubmit(() => verify(form.code))}>
@@ -232,7 +232,7 @@ export default function Auth() {
                   Use a different email
                 </button>
               </p>
-              <p className="faint" style={{ marginTop: 14 }}>
+              <p className="faint auth-hint">
                 Nothing yet? Check your spam folder. It can take a minute.
               </p>
             </>
@@ -241,7 +241,7 @@ export default function Auth() {
           {step === 'password' && (
             <>
               <h2>{emailEnabled ? 'Sign in with a password' : mode === 'login' ? 'Sign in' : 'Create your account'}</h2>
-              <p className="muted" style={{ marginBottom: 24 }}>
+              <p className="muted lede">
                 {emailEnabled ? 'If you set a password in Settings, you can use it here.' : mode === 'login' ? 'Welcome back.' : 'Takes about 20 seconds.'}
               </p>
               <form className="form-grid" onSubmit={onSubmit(passwordSignIn)}>
@@ -270,7 +270,7 @@ export default function Auth() {
                 {!emailEnabled && mode === 'register' && (
                   <label className="field">
                     <span>House invite code (if you have one)</span>
-                    <input className="input" value={form.inviteCode} onChange={set('inviteCode')} placeholder="e.g. 7F3A9C21" style={{ textTransform: 'uppercase', letterSpacing: '0.08em' }} />
+                    <input className="input uppercase-code" value={form.inviteCode} onChange={set('inviteCode')} placeholder="e.g. 7F3A9C21" />
                   </label>
                 )}
                 <ErrorNote error={error} />
@@ -295,7 +295,7 @@ export default function Auth() {
                 )}
               </p>
               {!emailEnabled && mode === 'login' && (
-                <p className="faint" style={{ marginTop: 14 }}>
+                <p className="faint auth-hint">
                   Forgot your password? Passwords can only be reset by email, and email isn't set up on this Hearth yet. Ask whoever looks after it.
                 </p>
               )}
@@ -305,7 +305,7 @@ export default function Auth() {
           {step === 'forgot' && (
             <>
               <h2>Forgot your password?</h2>
-              <p className="muted" style={{ marginBottom: 24 }}>
+              <p className="muted lede">
                 Enter your email and we'll send a code so you can choose a new one. (Or skip the password and{' '}
                 <button type="button" className="btn-link" onClick={() => go('start', 'login')}>
                   sign in with a code
@@ -333,7 +333,7 @@ export default function Auth() {
           {step === 'reset' && (
             <>
               <h2>Choose a new password</h2>
-              <p className="muted" style={{ marginBottom: 24 }}>
+              <p className="muted lede">
                 If <strong>{form.email}</strong> has an account, we sent it a 6-digit code. Enter it below with your new password.
               </p>
               <form className="form-grid" onSubmit={onSubmit(confirmReset)}>

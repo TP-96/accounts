@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Check, ChevronDown, Plus, Settings as Cog } from 'lucide-react';
 import { useSession } from '../lib/session.jsx';
+import { useDismiss } from './ui.jsx';
 
 /** A house's colour tile with its first letter: the quickest way to tell houses apart. */
 export function HouseTile({ house, size = 28 }) {
@@ -30,19 +31,7 @@ export default function HouseSwitcher() {
   const nav = useNavigate();
   const { pathname } = useLocation();
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const away = (e) => {
-      if (box.current && !box.current.contains(e.target)) setOpen(false);
-    };
-    const esc = (e) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('pointerdown', away);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('pointerdown', away);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
+  useDismiss(open, () => setOpen(false), box);
 
   const others = households.filter((h) => h.id !== household.id).reduce((a, h) => a + h.unread, 0);
 
@@ -57,7 +46,7 @@ export default function HouseSwitcher() {
   };
 
   return (
-    <div className="house-switch" ref={box}>
+    <div className="menu-anchor house-switch" ref={box}>
       <button type="button" className="house-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} title="Switch house">
         <HouseTile house={household} />
         <span className="house-name">{household.name}</span>
@@ -65,12 +54,12 @@ export default function HouseSwitcher() {
         <ChevronDown size={16} aria-hidden="true" />
       </button>
       {open && (
-        <div className="house-menu" role="menu">
-          <div className="house-menu-head">Your houses</div>
+        <div className="menu" role="menu">
+          <div className="menu-head">Your houses</div>
           {households.map((h) => (
-            <button key={h.id} type="button" role="menuitemradio" aria-checked={h.id === household.id} className={`house-item ${h.id === household.id ? 'current' : ''}`} onClick={() => pick(h)}>
+            <button key={h.id} type="button" role="menuitemradio" aria-checked={h.id === household.id} className={`menu-item${h.id === household.id ? ' current' : ''}`} onClick={() => pick(h)}>
               <HouseTile house={h} size={32} />
-              <span className="house-item-main">
+              <span className="menu-item-main">
                 <strong>{h.name}</strong>
                 <small>
                   {h.members} {h.members === 1 ? 'person' : 'people'}
@@ -80,11 +69,11 @@ export default function HouseSwitcher() {
               {h.id === household.id && <Check size={18} aria-label="Current house" />}
             </button>
           ))}
-          <div className="house-menu-foot">
-            <Link to="/houses/new" role="menuitem" onClick={() => setOpen(false)}>
+          <div className="menu-group">
+            <Link to="/houses/new" className="menu-item" role="menuitem" onClick={() => setOpen(false)}>
               <Plus size={16} /> Add or join another house
             </Link>
-            <Link to="/settings?s=house" role="menuitem" onClick={() => setOpen(false)}>
+            <Link to="/settings?s=house" className="menu-item" role="menuitem" onClick={() => setOpen(false)}>
               <Cog size={16} /> This house's settings
             </Link>
           </div>

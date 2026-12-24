@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Hearth layout preview (made-up data)</title>
+    <!--
+      REVIEW ONLY. Delete this file before the redesign goes live.
+
+      Loads this build of Hearth with every /api call answered right here by made-up roommates and bills, so the
+      layouts can be looked at without signing in and without reading or changing anything in the real database.
+      Nothing is sent to the server: saves just answer "ok" and nothing changes.
+
+        /design-preview.html?route=/bills            open a screen (any app address, e.g. /ledger?with=2)
+        &theme=dark                                  light or dark
+        &palette=harbour                             harbour, plum, ember or graphite
+        &view=signin | nohouse                       the sign-in screen, or the screen before you're in a house
+        &base=https://accounts-7hb6.vercel.app       load another build (e.g. the live one) with the same data
+    -->
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var d = document.documentElement;
+        d.dataset.theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+        if (q.get('palette')) d.dataset.palette = q.get('palette');
+        var view = q.get('view') || '';
+        var base = (q.get('base') || '').replace(/\/$/, '');
+        var route = q.get('route') || '/';
+
+        // Keep the preview self-contained: no offline cache from this page.
+        try {
+          Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true });
+        } catch (e) {}
+
+        /* ---------- made-up data ---------- */
+        var pad = function (n) { return String(n).padStart(2, '0'); };
+        var iso = function (dt) { return dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); };
+        var ago = function (days) { var x = new Date(); x.setDate(x.getDate() - days); return iso(x); };
+        var agoTs = function (mins) { return new Date(Date.now() - mins * 60000).toISOString(); };
+        var ym = function (monthsBack) { var x = new Date(); x.setDate(1); x.setMonth(x.getMonth() - monthsBack); return x.getFullYear() + '-' + pad(x.getMonth() + 1); };
+
+        var MAYA = { id: 1, name: 'Maya Chen', email: 'maya@example.com', color: '#3b5b92', etransfer: 'maya@example.com', role: 'admin' };
+        var SAM = { id: 2, name: 'Sam Okafor', email: 'sam@example.com', color: '#9a3d63', etransfer: '', role: 'member' };
+        var PRIYA = { id: 3, name: 'Priya Patel', email: 'priya@example.com', color: '#2f7a55', etransfer: '416-555-0199', role: 'member' };
+        var LEO = { id: 4, name: 'Leo Tremblay', email: 'leo@example.com', color: '#9a6a1c', etransfer: '', role: 'member' };
+        var members = [MAYA, SAM, PRIYA, LEO];
+        var pub = function (m) { return { id: m.id, name: m.name, color: m.color }; };
+
+        var me = {
+          user: { id: 1, name: 'Maya Chen', email: 'maya@example.com', color: '#3b5b92', householdId: 10, hasPassword: true, emailNotifications: true, etransfer: 'maya@example.com' },
+          household: {
+            id: 10, name: '42 Elm Street', color: '#2f7a55', inviteCode: '7F3A9C21', currency: 'CAD', members: members,
+            formerMembers: [{ id: 9, name: 'Jordan Lee', color: '#6a4c93' }],
+            joinRequests: [{ id: 501, requestedAt: agoTs(90), user: { id: 7, name: 'Alex Rivera', email: 'alex.rivera@example.com', color: '#2b7f8f' } }],
+          },
+          households: [
+            { id: 10, name: '42 Elm Street', color: '#2f7a55', members: 4, unread: 0 },
+            { id: 11, name: 'Cottage', color: '#a8452d', members: 6, unread: 2 },
+          ],
+          pendingJoins: [],
+          emailEnabled: true,
+        };
+        if (view === 'nohouse') {
+          me = { user: Object.assign({}, me.user, { householdId: null }), household: null, households: [], pendingJoins: [], emailEnabled: true };
+        }
+
+        var share = function (userId, shareCents, paidCents, extra) {
+          var m = members.find(function (x) { return x.id === userId; });
+          return Object.assign({ userId: userId, shareCents: shareCents, paidCents: paidCents, name: m.name, color: m.color, percent: null, units: null }, extra || {});
+        };
+        var bills = [
+          { id: 101, title: 'Groceries, No Frills', amountCents: 8642, date: ago(1), paidBy: 2, createdBy: 2, category: 'groceries', recurringId: null, shares: [share(1, 2161, 0), share(2, 2160, 8642), share(3, 2161, 0), share(4, 2160, 0)] },
+          { id: 102, title: 'Hydro, November', amountCents: 11480, date: ago(3), paidBy: 1, createdBy: 1, category: 'utilities', recurringId: null, shares: [share(1, 2870, 11480), share(2, 2870, 2870), share(3, 2870, 0), share(4, 2870, 0)] },
+          { id: 103, title: 'Internet', amountCents: 8000, date: ago(6), paidBy: 3, createdBy: 3, category: 'internet', recurringId: 801, shares: [share(1, 2000, 0), share(2, 2000, 0), share(3, 2000, 8000), share(4, 2000, 0)] },
+          { id: 104, title: 'New dishwasher', amountCents: 64999, date: ago(12), paidBy: 1, createdBy: 1, category: 'household', recurringId: null, shares: [share(1, 16250, 64999), share(2, 16250, 16250), share(3, 16250, 16250), share(4, 16249, 0)] },
+          { id: 105, title: 'Pizza night', amountCents: 5400, date: ago(20), paidBy: 4, createdBy: 4, category: 'food', recurringId: null, shares: [share(1, 1800, 0), share(2, 1800, 0), share(4, 1800, 5400)] },
+          { id: 106, title: 'Rent', amountCents: 320000, date: ago(25), paidBy: 1, createdBy: 1, category: 'rent', recurringId: 802, shares: [share(1, 80000, 320000), share(2, 80000, 80000), share(3, 80000, 80000), share(4, 80000, 80000)] },
+          { id: 107, title: 'Costco run', amountCents: 21736, date: ago(34), paidBy: 3, createdBy: 3, category: 'groceries', recurringId: null, shares: [share(1, 5434, 5434), share(2, 5434, 5434), share(3, 5434, 21736), share(4, 5434, 0)] },
+          { id: 108, title: 'Hydro, October', amountCents: 9875, date: ago(36), paidBy: 1, createdBy: 1, category: 'utilities', recurringId: null, shares: [share(1, 2469, 9875), share(2, 2469, 2469), share(3, 2469, 2469), share(4, 2468, 2468)] },
+          { id: 109, title: 'Cleaning supplies', amountCents: 3412, date: ago(48), paidBy: 2, createdBy: 2, category: 'household', recurringId: null, shares: [share(1, 1706, 1706), share(2, 1706, 3412)] },
+          { id: 110, title: 'Rent', amountCents: 320000, date: ago(56), paidBy: 1, createdBy: 1, category: 'rent', recurringId: 802, shares: [share(1, 80000, 320000), share(2, 80000, 80000), share(3, 80000, 80000), share(4, 80000, 80000)] },
+        ];
+        var detail = function (b) {
+          return Object.assign({}, b, {
+            description: b.id === 102 ? 'Billing period Oct 15 to Nov 14. Account ending 4471.' : '',
+            splitType: b.id === 105 ? 'shares' : 'equal',
+            createdAt: b.date + 'T15:00:00Z',
+            updatedAt: b.id === 102 ? agoTs(600) : null,
+          });
+        };
+
+        var routes = {
+          '/me': function () { return view === 'signin' ? [401, { error: 'Not signed in' }] : me; },
+          '/balances': function () {
+            return {
+              me: { people: [{ user: pub(SAM), balanceCents: 4231 }, { user: pub(PRIYA), balanceCents: -1839 }, { user: pub(LEO), balanceCents: 0 }], netCents: 2392 },
+              house: [], simplified: [],
+            };
+          },
+          '/bills': function (q) {
+            var list = bills;
+            if (q.get('mine')) list = list.filter(function (b) { return b.shares.some(function (s) { return s.userId === 1; }); });
+            var term = (q.get('search') || '').toLowerCase();
+            if (term) list = list.filter(function (b) { return b.title.toLowerCase().indexOf(term) >= 0; });
+            if (q.get('category')) list = list.filter(function (b) { return b.category === q.get('category'); });
+            return { bills: list, categories: [], more: false };
+          },
+          '/recurring': function () {
+            return { recurring: [
+              { id: 802, frequency: 'monthly', nextDate: ago(-5), createdBy: 1, template: { title: 'Rent', amountCents: 320000 } },
+              { id: 801, frequency: 'monthly', nextDate: ago(-24), createdBy: 3, template: { title: 'Internet', amountCents: 8000 } },
+            ] };
+          },
+          '/bills-deleted': function () {
+            return { bills: [
+              { id: 120, title: 'Duplicate: Hydro, November', amountCents: 11480, date: ago(3), paidBy: 1, createdBy: 1, deletedAt: agoTs(240) },
+              { id: 121, title: 'Movie tickets', amountCents: 4200, date: ago(15), paidBy: 4, createdBy: 4, deletedAt: agoTs(3000) },
+            ] };
+          },
+          '/payments': function () {
+            return { payments: [
+              { id: 301, fromUser: 2, toUser: 1, amountCents: 50000, note: 'Rent top-up', method: 'etransfer', billId: null, date: ago(4), createdBy: 2, createdAt: agoTs(5800) },
+              { id: 302, fromUser: 1, toUser: 3, amountCents: 2000, note: '', method: 'cash', billId: 103, date: ago(9), createdBy: 1, createdAt: agoTs(13000) },
+              { id: 303, fromUser: 4, toUser: 2, amountCents: 1800, note: '', method: 'etransfer', billId: null, date: ago(18), createdBy: 4, createdAt: agoTs(26000) },
+            ] };
+          },
+          '/activity': function () {
+            return { activity: [
+              { id: 1, action: 'bill', summary: 'Sam added Groceries, No Frills ($86.42)', createdAt: agoTs(70), user: pub(SAM) },
+              { id: 2, action: 'payment', summary: 'Sam paid Maya $500.00', createdAt: agoTs(5800), user: pub(SAM) },
+              { id: 3, action: 'bill', summary: 'Maya added Hydro, November ($114.80)', createdAt: agoTs(4300), user: pub(MAYA) },
+              { id: 4, action: 'comment', summary: 'Priya commented on Hydro, November', createdAt: agoTs(4000), user: pub(PRIYA) },
+              { id: 5, action: 'bill', summary: 'Priya added Internet ($80.00)', createdAt: agoTs(8600), user: pub(PRIYA) },
+              { id: 6, action: 'payment', summary: 'Maya paid Priya $20.00', createdAt: agoTs(13000), user: pub(MAYA) },
+            ] };
+          },
+          '/notifications': function () {
+            return { unread: 2, notifications: [
+              { id: 1, title: 'Sam added Groceries, No Frills', body: 'Your share is $21.61.', link: '/bills/101', read: false, createdAt: agoTs(70), house: { id: 10, name: '42 Elm Street', color: '#2f7a55' } },
+              { id: 2, title: 'New comment on Hydro, November', body: 'Priya: "Can we split this by days home? I was away a week."', link: '/bills/102', read: false, createdAt: agoTs(4000), house: { id: 10, name: '42 Elm Street', color: '#2f7a55' } },
+              { id: 3, title: 'Firewood added at the Cottage', body: 'Your share is $12.50.', link: '/bills', read: true, createdAt: agoTs(9000), house: { id: 11, name: 'Cottage', color: '#a8452d' } },
+              { id: 4, title: 'Sam paid you $500.00', body: null, link: '/settle', read: true, createdAt: agoTs(5800), house: { id: 10, name: '42 Elm Street', color: '#2f7a55' } },
+            ] };
+          },
+          '/groceries': function () {
+            return { items: [
+              { id: 1, name: 'Milk', quantity: '2 L', checked: false, addedBy: pub(SAM), createdAt: agoTs(200) },
+              { id: 2, name: 'Dish soap', quantity: '', checked: false, addedBy: pub(MAYA), createdAt: agoTs(1500) },
+              { id: 3, name: 'Coffee beans', quantity: '1 bag', checked: false, addedBy: pub(PRIYA), createdAt: agoTs(3000) },
+              { id: 4, name: 'Eggs', quantity: '2 dozen', checked: true, addedBy: pub(LEO), checkedBy: pub(SAM), checkedAt: agoTs(60), createdAt: agoTs(4000) },
+              { id: 5, name: 'Paper towels', quantity: '', checked: true, addedBy: pub(MAYA), checkedBy: pub(MAYA), checkedAt: agoTs(300), createdAt: agoTs(5000) },
+            ] };
+          },
+          '/ledger': function (q) {
+            var withId = Number(q.get('with')) || null;
+            var rows = [
+              { kind: 'bill', refId: 110, counterpart: pub(SAM), date: ago(56), title: 'Rent', detail: 'Their share of a bill you paid', effectCents: 80000 },
+              { kind: 'payment', refId: 290, counterpart: pub(SAM), date: ago(50), title: 'Payment', detail: 'Sam paid you', effectCents: -80000 },
+              { kind: 'bill', refId: 107, counterpart: pub(PRIYA), date: ago(34), title: 'Costco run', detail: 'Your share of a bill Priya paid', effectCents: -5434 },
+              { kind: 'bill', refId: 104, counterpart: pub(SAM), date: ago(12), title: 'New dishwasher', detail: 'Their share of a bill you paid', effectCents: 16250 },
+              { kind: 'bill', refId: 103, counterpart: pub(PRIYA), date: ago(6), title: 'Internet', detail: 'Your share of a bill Priya paid', effectCents: -2000 },
+              { kind: 'payment', refId: 302, counterpart: pub(PRIYA), date: ago(9), title: 'Payment', detail: 'You paid Priya', effectCents: 2000 },
+              { kind: 'payment', refId: 301, counterpart: pub(SAM), date: ago(4), title: 'Rent top-up', detail: 'Sam paid you', effectCents: -12019 },
+              { kind: 'bill', refId: 101, counterpart: pub(SAM), date: ago(1), title: 'Groceries, No Frills', detail: 'Your share of a bill Sam paid', effectCents: -2161 },
+            ];
+            rows.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+            if (withId) rows = rows.filter(function (r) { return r.counterpart.id === withId; });
+            var run = 0;
+            rows = rows.map(function (r) { run += r.effectCents; return Object.assign({}, r, { runningCents: run }); });
+            return { rows: rows, openingCents: 0, closingCents: run, from: q.get('from') || null, to: q.get('to') || null };
+          },
+          '/stats': function () {
+            var months = [5, 4, 3, 2, 1, 0].map(function (n, i) {
+              var house = [341200, 352800, 338900, 347300, 412700, 359600][i];
+              return { month: ym(n), houseCents: house, myShareCents: Math.round(house * [0.27, 0.26, 0.28, 0.25, 0.29, 0.27][i]) };
+            });
+            return {
+              range: '6', months: months,
+              summary: { houseCents: 2152500, myShareCents: 580700, monthCount: 6, avgHouseCents: 358750, avgMyShareCents: 96783, thisMonthMyShareCents: 97092, lastMonthMyShareCents: 119683, hasLastMonth: true, recurringMonthlyCents: 328000, recurringMyMonthlyCents: 82000 },
+              byCategory: [
+                { category: 'rent', bills: 6, totalCents: 1920000, myShareCents: 480000 },
+                { category: 'household', bills: 4, totalCents: 78411, myShareCents: 19662 },
+                { category: 'groceries', bills: 9, totalCents: 64320, myShareCents: 16080 },
+                { category: 'utilities', bills: 6, totalCents: 59870, myShareCents: 14968 },
+                { category: 'internet', bills: 6, totalCents: 48000, myShareCents: 12000 },
+                { category: 'food', bills: 3, totalCents: 16200, myShareCents: 5400 },
+              ],
+              byPerson: [
+                { user: pub(MAYA), current: true, paidCents: 1312000, shareCents: 580700 },
+                { user: pub(SAM), current: true, paidCents: 98200, shareCents: 538100 },
+                { user: pub(PRIYA), current: true, paidCents: 612400, shareCents: 539200 },
+                { user: pub(LEO), current: true, paidCents: 64300, shareCents: 476900 },
+                { user: { id: 9, name: 'Jordan Lee', color: '#6a4c93' }, current: false, paidCents: 65600, shareCents: 17600 },
+              ],
+              biggest: bills.slice().sort(function (a, b) { return b.amountCents - a.amountCents; }).slice(0, 5).map(function (b) { return { id: b.id, title: b.title, category: b.category, amountCents: b.amountCents, date: b.date, paidBy: b.paidBy }; }),
+            };
+          },
+          '/stats/month': function (q) {
+            var month = q.get('month') || ym(0);
+            var inMonth = bills.filter(function (b) { return b.date.slice(0, 7) === month; });
+            var avail = [ym(2), ym(1), ym(0)];
+            var idx = avail.indexOf(month);
+            var mine = function (b) { var s = b.shares.find(function (x) { return x.userId === 1; }); return s ? s.shareCents : 0; };
+            var houseCents = inMonth.reduce(function (t, b) { return t + b.amountCents; }, 0);
+            var myShareCents = inMonth.reduce(function (t, b) { return t + mine(b); }, 0);
+            var cats = {};
+            inMonth.forEach(function (b) { var c = cats[b.category] || (cats[b.category] = { category: b.category, bills: 0, totalCents: 0, myShareCents: 0 }); c.bills++; c.totalCents += b.amountCents; c.myShareCents += mine(b); });
+            return {
+              month: month, prevMonth: idx > 0 ? avail[idx - 1] : null, nextMonth: idx >= 0 && idx < avail.length - 1 ? avail[idx + 1] : null, availableMonths: avail,
+              summary: { houseCents: houseCents, myShareCents: myShareCents, iPaidCents: inMonth.filter(function (b) { return b.paidBy === 1; }).reduce(function (t, b) { return t + b.amountCents; }, 0), billCount: inMonth.length },
+              previous: idx > 0 ? { month: avail[idx - 1], houseCents: 341200, myShareCents: 92100 } : null,
+              byCategory: Object.keys(cats).map(function (k) { return cats[k]; }).sort(function (a, b) { return b.totalCents - a.totalCents; }),
+              byPerson: members.map(function (m) { return { user: pub(m), current: true, paidCents: inMonth.filter(function (b) { return b.paidBy === m.id; }).reduce(function (t, b) { return t + b.amountCents; }, 0), shareCents: inMonth.reduce(function (t, b) { var s = b.shares.find(function (x) { return x.userId === m.id; }); return t + (s ? s.shareCents : 0); }, 0) }; }),
+              bills: inMonth.map(function (b) { return Object.assign({}, b, { myShareCents: mine(b) }); }),
+            };
+          },
+        };
+
+        var answer = function (path, q, method) {
+          var m = path.match(/^\/bills\/(\d+)\/comments$/);
+          if (m) {
+            return { comments: m[1] === '102' ? [
+              { id: 1, body: 'Can we split this by days home? I was away a week.', createdAt: agoTs(4000), user: pub(PRIYA) },
+              { id: 2, body: "Sure, I'll fix it tonight.", createdAt: agoTs(3900), user: pub(MAYA) },
+            ] : [] };
+          }
+          m = path.match(/^\/bills\/(\d+)$/);
+          if (m && method === 'GET') {
+            var b = bills.find(function (x) { return x.id === Number(m[1]); });
+            return b ? { bill: detail(b) } : [404, { error: 'Not found' }];
+          }
+          if (method !== 'GET') return { ok: true, removed: 0 };
+          return routes[path] ? routes[path](q) : [404, { error: 'Not in the preview' }];
+        };
+
+        var realFetch = window.fetch.bind(window);
+        window.fetch = function (input, init) {
+          var url = new URL(typeof input === 'string' ? input : input.url, location.href);
+          var i = url.pathname.indexOf('/api/');
+          if (i < 0) return realFetch(input, init);
+          var method = ((init && init.method) || 'GET').toUpperCase();
+          var res = answer(url.pathname.slice(i + 4), url.searchParams, method);
+          var status = Array.isArray(res) ? res[0] : 200;
+          var body = Array.isArray(res) ? res[1] : res;
+          return new Promise(function (resolve) {
+            setTimeout(function () { resolve(new Response(JSON.stringify(body), { status: status, headers: { 'Content-Type': 'application/json' } })); }, 60);
+          });
+        };
+
+        /* ---------- load the app ---------- */
+        history.replaceState(null, '', route);
+        realFetch((base || '') + '/index.html', { cache: 'no-store' })
+          .then(function (r) { return r.text(); })
+          .then(function (html) {
+            var doc = new DOMParser().parseFromString(html, 'text/html');
+            doc.querySelectorAll('link[rel="stylesheet"]').forEach(function (l) {
+              var n = document.createElement('link');
+              n.rel = 'stylesheet';
+              n.href = new URL(l.getAttribute('href'), (base || location.origin) + '/').href;
+              if (base) n.crossOrigin = 'anonymous';
+              document.head.appendChild(n);
+            });
+            doc.querySelectorAll('script[type="module"][src]').forEach(function (s) {
+              var n = document.createElement('script');
+              n.type = 'module';
+              n.src = new URL(s.getAttribute('src'), (base || location.origin) + '/').href;
+              if (base) n.crossOrigin = 'anonymous';
+              document.body.appendChild(n);
+            });
+          });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

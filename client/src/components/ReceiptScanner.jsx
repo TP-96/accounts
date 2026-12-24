@@ -38,7 +38,7 @@ export default function ReceiptScanner({ onResult }) {
 
   const busy = !!status;
   return (
-    <div className="scan-box">
+    <div className="panel dashed">
       <div className="scan-row">
         {preview ? (
           <img src={preview} alt="Receipt you scanned" className="scan-thumb" />
@@ -47,8 +47,8 @@ export default function ReceiptScanner({ onResult }) {
             <ScanText size={22} />
           </span>
         )}
-        <div className="list-main">
-          <div style={{ fontWeight: 600 }}>{busy ? status.stage : preview ? 'Receipt scanned' : 'Have a receipt?'}</div>
+        <div>
+          <strong>{busy ? status.stage : preview ? 'Receipt scanned' : 'Have a receipt?'}</strong>
           <div className="faint">
             {busy
               ? 'This happens on your device and takes a few seconds.'
@@ -75,9 +75,9 @@ export default function ReceiptScanner({ onResult }) {
         </div>
       )}
       {error && (
-        <div className="error" role="alert" style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-          <span style={{ flex: 1 }}>{error}</span>
-          <button type="button" className="btn btn-ghost btn-sm" style={{ height: 24, padding: 0 }} onClick={() => setError(null)} aria-label="Dismiss">
+        <div className="error scan-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setError(null)} aria-label="Dismiss">
             <X size={16} />
           </button>
         </div>

@@ -97,7 +97,7 @@ export default function PaymentForm({ initial = {}, onClose }) {
           </select>
         </label>
         {toUser && bal && (
-          <p className="faint" style={{ margin: '-6px 0 0' }}>
+          <p className="faint field-hint">
             {owedTo(toUser) ? `You owe ${name(toUser)} ${money(owedTo(toUser))} right now.` : `You don't owe ${name(toUser)} anything right now.`}
           </p>
         )}
@@ -135,7 +135,7 @@ export default function PaymentForm({ initial = {}, onClose }) {
           </div>
         </label>
         {bal && parseCents(amount) > owedTo(toUser) && (
-          <p className="faint" style={{ margin: '-6px 0 0' }}>
+          <p className="faint field-hint">
             That's {money(parseCents(amount) - owedTo(toUser))} more than you owe, so {name(toUser)} will owe you that back.
           </p>
         )}

@@ -6,6 +6,7 @@ import { useSession, useData } from '../lib/session.jsx';
 import { money, shortDate, timeAgo } from '../lib/format.js';
 import { useActions } from '../components/Layout.jsx';
 import { Avatar, CategoryTag, Loading } from '../components/ui.jsx';
+import { Page, Section, Row, Empty } from '../components/page.jsx';
 import { JoinRequests } from './Settings.jsx';
 
 export default function Dashboard() {
@@ -29,18 +30,33 @@ export default function Dashboard() {
     }
   };
 
+  const heading = alone
+    ? { title: 'Invite your roommates', sub: "Send them the link below. When they sign up, you'll see them here and can let them in." }
+    : { title: `${user.name}'s statement`, sub: today };
+
   return (
-    <>
+    <Page
+      {...heading}
+      actions={
+        <>
+          <button className="btn btn-primary" onClick={actions.addBill}>
+            <Plus size={18} /> Add a bill
+          </button>
+          {!alone && (
+            <button className="btn" onClick={() => actions.recordPayment()}>
+              Record a payment
+            </button>
+          )}
+        </>
+      }
+    >
       {isAdmin && household.joinRequests?.length > 0 && (
-        <div className="sheet-box home-requests" role="status" style={{ marginBottom: 20 }}>
+        <div className="panel" role="status">
           <JoinRequests requests={household.joinRequests} />
         </div>
       )}
-      <section className="section">
-        <p className="statement-meta">
-          <strong>{user.name}'s statement</strong>, {today}
-        </p>
 
+      <section className="section">
         {alone ? (
           <Invite code={household.inviteCode} toast={toast} />
         ) : (
@@ -84,81 +100,54 @@ export default function Dashboard() {
             </tbody>
           </table>
         )}
-
-        <div className="statement-actions">
-          <button className="btn btn-primary" onClick={actions.addBill}>
-            <Plus size={18} /> Add a bill
-          </button>
-          {!alone && (
-            <button className="btn" onClick={() => actions.recordPayment()}>
-              Record a payment
-            </button>
-          )}
-        </div>
       </section>
 
-      <div className="two-col section">
-        <div>
-          <div className="section-head">
-            <h2>Your recent bills</h2>
-            <Link to="/bills">All bills</Link>
-          </div>
+      <div className="split section">
+        <Section title="Your recent bills" action={<Link to="/bills">All bills</Link>}>
           {!bills ? (
             <Loading />
           ) : bills.bills.length === 0 ? (
-            <div className="empty">
-              <h3>No bills yet</h3>
-              <p>Add the first one: rent, hydro, that Costco run.</p>
-            </div>
+            <Empty title="No bills yet">Add the first one: rent, hydro, that Costco run.</Empty>
           ) : (
             <ul className="rows">
               {bills.bills.slice(0, 6).map((b) => {
                 const mine = b.shares.find((s) => s.userId === user.id)?.shareCents || 0;
                 const iPaid = b.paidBy === user.id;
                 return (
-                  <li key={b.id}>
-                    <Link to={`/bills/${b.id}`} className="row">
-                      <span className="row-date">{shortDate(b.date)}</span>
-                      <span className="row-main">
-                        <span className="row-title">
-                          {b.title}
-                          <CategoryTag category={b.category} />
-                        </span>
-                        <span className="row-meta">
-                          {iPaid ? 'You paid' : `${memberById(b.paidBy)?.name || 'Someone'} paid`} {money(b.amountCents)}
-                        </span>
-                      </span>
-                      <span className="row-amt">
-                        {money(mine)}
-                        <small>your share</small>
-                      </span>
-                    </Link>
-                  </li>
+                  <Row
+                    key={b.id}
+                    to={`/bills/${b.id}`}
+                    className="has-date"
+                    date={shortDate(b.date)}
+                    title={
+                      <>
+                        {b.title}
+                        <CategoryTag category={b.category} />
+                      </>
+                    }
+                    meta={`${iPaid ? 'You paid' : `${memberById(b.paidBy)?.name || 'Someone'} paid`} ${money(b.amountCents)}`}
+                    amount={money(mine)}
+                    amountSub="your share"
+                  />
                 );
               })}
             </ul>
           )}
-        </div>
+        </Section>
 
-        <aside className="aside">
-          <div className="section-head">
-            <h2>What's happened</h2>
-          </div>
+        <Section as="aside" className="split-aside" title="What's happened">
           {!act ? (
             <Loading />
           ) : (
-            <ul className="log">
+            <ul className="rows">
               {act.activity.slice(0, 10).map((a) => (
-                <li key={a.id}>
-                  {a.summary}
-                  <time dateTime={a.createdAt}>{timeAgo(a.createdAt)}</time>
-                </li>
+                <Row key={a.id} className="quiet" title={a.summary} meta={<time dateTime={a.createdAt}>{timeAgo(a.createdAt)}</time>} />
               ))}
             </ul>
           )}
-        </aside>
+        </Section>
       </div>
-    </>
+    </Page>
   );
 }
 
@@ -173,12 +162,8 @@ function Invite({ code, toast }) {
     }
   };
   return (
-    <div style={{ maxWidth: 520 }}>
-      <h1 style={{ marginBottom: 10 }}>Invite your roommates</h1>
-      <p className="muted" style={{ marginBottom: 18 }}>
-        Send them the link below. When they sign up, you'll see them here and can let them in.
-      </p>
-      <div className="code-box">
+    <div className="narrow">
+      <div className="panel code-box">
         <code>{code}</code>
         <button className="btn btn-sm" onClick={copy}>
           <Copy size={15} /> Copy invite link

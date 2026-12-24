@@ -94,12 +94,29 @@ export function ThemeSwitch() {
     <div className="segmented" role="group" aria-label="Colour theme">
       {opts.map(([key, Icon, label]) => (
         <button key={key} type="button" aria-pressed={theme === key} onClick={() => setTheme(key)} title={label}>
-          <Icon size={16} style={{ verticalAlign: '-3px' }} />
+          <Icon size={16} />
           <span className="sr-only">{label}</span>
         </button>
       ))}
     </div>
   );
+}
+
+/** Close a menu when you tap outside it or press Escape. */
+export function useDismiss(open, close, boxRef) {
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => boxRef.current && !boxRef.current.contains(e.target) && closeRef.current();
+    const esc = (e) => e.key === 'Escape' && closeRef.current();
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open, boxRef]);
 }
 
 export function Loading({ label = 'Loading…' }) {
