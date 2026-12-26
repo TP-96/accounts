@@ -70,6 +70,18 @@ export async function householdNets(householdId) {
   return members.map((m) => ({ user: m, netCents: totals.get(m.id) || 0 }));
 }
 
+/** Who should pay whom to clear every balance the app shows: one payment per pair of roommates who aren't square. */
+export async function settleUpPayments(householdId) {
+  const names = new Map((await q.all('SELECT id, name FROM active_members WHERE household_id = ?', householdId)).map((m) => [m.id, m.name]));
+  return [...(await pairwiseBalances(householdId))]
+    .map(([key, amountCents]) => {
+      const [from, to] = key.split('|').map(Number);
+      return { from: { id: from, name: names.get(from) }, to: { id: to, name: names.get(to) }, amountCents };
+    })
+    .filter((p) => p.from.name && p.to.name)
+    .sort((a, b) => a.from.id - b.from.id || a.to.id - b.to.id);
+}
+
 /** Fewest-payments plan: greedily match the biggest debtor with the biggest creditor. */
 export async function simplifyDebts(householdId) {
   const nets = await householdNets(householdId);
@@ -123,7 +135,7 @@ export async function ledgerFor(householdId, userId, counterpartId = null) {
       title: s.title,
       counterpart: { id: other, name: names.get(other) },
       detail:
-        effect > 0 ? `${names.get(other)}'s share of a bill you paid` : `Your share of a bill ${names.get(other)} paid`,
+        s.paid_by === userId ? `${names.get(other)}'s share of a bill you paid` : `Your share of a bill ${names.get(other)} paid`,
       effectCents: effect,
     });
   }

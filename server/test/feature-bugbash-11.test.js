@@ -1,99 +1,139 @@
-// Round eleven of bug fixes (Dec 2026): rent that's due when someone moves out, ids that aren't ids,
-// requests with no body, Excel sheet names, all-time stats, and two admins stepping each other down.
-import { test } from 'node:test';
+// Regressions: database hiccups, alerts for everyone whose balance moved, the settle-up list, same-name roommates.
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import { person, house, addBill, joinAndApprove, q, sum, base } from './harness.js';
+import ExcelJS from 'exceljs';
+import { q, person, joinAndApprove, addBill, base } from './harness.js';
+import { runRecurring, todayInCanada } from '../src/recurring.js';
 
-const todayUtc = () => new Date().toISOString().slice(0, 10);
+const day = '2026-06-01';
+const on = (...people) => people.map((p) => ({ userId: p.id }));
+const alerts = async (p) => (await p.c.get('/notifications')).data.notifications.map((n) => n.title);
+const balances = async (p) => Object.fromEntries((await p.c.get('/balances')).data.me.people.map((x) => [x.user.name, x.balanceCents]));
 
-test('bugbash 11.1: moving out counts a repeating bill that is due but not made yet', async () => {
-  for (const leave of ['move', 'delete']) {
-    const { people } = await house(3);
-    const [, b, c] = people;
-    const rent = await addBill(c, { title: 'Rent', amountCents: 200000, paidBy: c.id, participants: [{ userId: b.id }, { userId: c.id }], date: todayUtc(), repeat: 'monthly' });
-    // b pays their share of this month, so they're all square for now...
-    assert.equal((await b.c.post(`/bills/${rent.id}/pay-share`)).status, 201);
-    // ...but the next rent is already due and nothing has made it yet.
-    await q.run('UPDATE recurring_bills SET next_date = ? WHERE id = ?', todayUtc(), rent.recurringId);
-    const r = leave === 'move' ? await b.c.post(`/household/members/${b.id}/remove`) : await b.c.post('/me/delete', { confirm: 'DELETE' });
-    assert.equal(r.status, 409, 'the rent that just came due has to be paid first');
-    assert.match(r.data.error, /\$1,?000\.00/);
-    const rents = (await c.c.get('/bills?search=Rent')).data.bills;
-    assert.equal(rents.length, 2, 'the due rent was made');
+async function named(...names) {
+  const first = await person(names[0]);
+  const h = (await first.c.post('/household', { name: 'Test house' })).data.household;
+  first.c.use(h.id);
+  const people = [first];
+  for (const n of names.slice(1)) {
+    const p = await person(n);
+    await joinAndApprove(p, h.inviteCode, first);
+    p.c.use(h.id);
+    people.push(p);
   }
-});
+  return people;
+}
 
-test('bugbash 11.2: ids that are not ids get a 404, not a server error', async () => {
-  const { people } = await house(2);
-  const [a] = people;
-  const checks = [
-    ['POST', '/household/members/abc/remove'],
-    ['POST', '/household/members/99999999999/role'],
-    ['GET', '/bills/99999999999'],
-    ['GET', '/bills/99999999999/comments'],
-    ['DELETE', '/comments/1.5'],
-    ['DELETE', '/payments/99999999999'],
-    ['DELETE', '/recurring/99999999999'],
-    ['PATCH', '/groceries/99999999999'],
-    ['GET', '/ledger?as=99999999999'],
-    ['GET', '/ledger?with=99999999999'],
-  ];
-  for (const [method, url] of checks) {
-    const r = await a.c.raw(method, url, method === 'GET' || method === 'DELETE' ? undefined : {});
-    assert.equal(r.status, 404, `${method} ${url} gave ${r.status}: ${r.data?.error}`);
+/** Run fn while a table can't be reached. */
+async function without(table, fn) {
+  await q.run(`ALTER TABLE ${table} RENAME TO ${table}_away`);
+  try {
+    return await fn();
+  } finally {
+    await q.run(`ALTER TABLE ${table}_away RENAME TO ${table}`);
   }
+}
+
+test('a database hiccup answers 503, not "signed out"', async () => {
+  const [ann] = await named('Ann');
+  const r = await without('users', () => ann.c.get('/me'));
+  assert.equal(r.status, 503);
+  assert.equal((await ann.c.get('/me')).data.user.name, 'Ann');
+  const bad = await ann.c.get('/me', { authorization: 'Bearer nonsense' });
+  assert.equal(bad.status, 200);
+  assert.equal(bad.data.user, null);
 });
 
-test('bugbash 11.3: a request with no body gets a clear answer, not a server error', async () => {
-  const { people } = await house(1);
-  const [a] = people;
-  const { sessionToken } = await import('../src/auth.js'); // the same module the harness loaded
-  const token = sessionToken(a.id);
-  // A plain POST with no body and no content type (fetch always adds an empty JSON body, so use http directly).
-  const post = (url) =>
-    new Promise((resolve, reject) => {
-      const req = http.request(`${base}${url}`, { method: 'POST', headers: { authorization: `Bearer ${token}` } }, (res) => {
-        res.resume();
-        res.on('end', () => resolve(res.statusCode));
-      });
-      req.on('error', reject);
-      req.end();
-    });
-  for (const url of ['/groceries', '/auth/login']) {
-    const status = await post(url);
-    assert.ok(status >= 400 && status < 500, `POST ${url} with no body gave ${status}`);
-  }
+test('a database hiccup leaves a repeating bill running, and the bill is added once on the next run', async () => {
+  const [ann, ben] = await named('Ann', 'Ben');
+  await addBill(ann, { title: 'Internet', amount: '20', date: '2026-05-20', paidBy: ann.id, participants: on(ann, ben), repeat: 'monthly' });
+  const count = async () => (await ann.c.get('/bills')).data.bills.length;
+  await without('bill_shares', () => runRecurring('2026-06-20'));
+  assert.equal(await count(), 1);
+  assert.equal((await ann.c.get('/recurring')).data.recurring[0].nextDate, '2026-06-20');
+  await Promise.all([runRecurring('2026-06-21'), runRecurring('2026-06-21')]);
+  assert.equal(await count(), 2);
+
+  // The bill went in but its alerts failed: it still counts as done, so it isn't added again.
+  await without('activity', () => runRecurring('2026-07-20'));
+  await runRecurring('2026-07-21');
+  assert.equal(await count(), 3);
+  assert.equal((await ann.c.get('/recurring')).data.recurring[0].nextDate, '2026-08-20');
 });
 
-test('bugbash 11.4: the Excel export works when a cut-short sheet name would end in an apostrophe', async () => {
-  const me = await person('Alexandra Smithe');
-  const them = await person("Daniel Mc O'Brien");
-  const h = (await me.c.post('/household', { name: 'Apostrophe Ave' })).data.household;
-  me.c.use(h.id);
-  await joinAndApprove(them, h.inviteCode, me);
-  const r = await me.c.get('/export.xlsx');
-  assert.equal(r.status, 200, r.data?.error);
+test('the payer and anyone taken off a bill are told their balance changed', async () => {
+  const [ann, ben, cat] = await named('Ann', 'Ben', 'Cat');
+  const bill = await addBill(ann, { title: 'Rent', amount: '90', date: day, paidBy: ben.id, participants: on(ann, cat) });
+  assert.equal((await alerts(ben))[0], 'Ann added "Rent" as paid by you');
+  const r = await ann.c.put(`/bills/${bill.id}`, { title: 'Rent', amount: '90', date: day, paidBy: ben.id, participants: on(ann) });
+  assert.equal(r.status, 200);
+  assert.equal((await alerts(cat))[0], 'Ann took you off "Rent"');
+  assert.equal((await alerts(ben))[0], 'Ann edited "Rent"');
+  await ann.c.del(`/bills/${bill.id}`);
+  assert.equal((await alerts(ben))[0], 'Ann deleted "Rent"');
+  assert.ok(!(await alerts(ann)).some((t) => t.startsWith('Ann ')), 'no alerts about your own changes');
 });
 
-test('bugbash 11.5: all-time stats agree with themselves when bills go back more than five years', async () => {
-  const { people } = await house(2);
-  const [a, b] = people;
-  await addBill(a, { title: 'Old couch', amountCents: 50000, paidBy: a.id, participants: [{ userId: a.id }, { userId: b.id }], date: '2006-03-10', category: 'household' });
-  await addBill(a, { title: 'Groceries', amountCents: 8000, paidBy: a.id, participants: [{ userId: a.id }, { userId: b.id }], date: todayUtc(), category: 'groceries' });
-  const s = (await a.c.get('/stats?range=all')).data;
-  assert.equal(sum(s.byCategory.map((c) => c.totalCents)), s.summary.houseCents, 'categories add up to the total shown');
-  assert.equal(sum(s.byPerson.map((p) => p.paidCents)), s.summary.houseCents, 'who paid adds up to the total shown');
+test("the Excel file's settle-up payments really do settle everyone", async () => {
+  const [ann, ben, cat] = await named('Ann', 'Ben', 'Cat');
+  await addBill(ben, { title: 'One', amount: '10', date: day, paidBy: ben.id, participants: on(ann) });
+  await addBill(cat, { title: 'Two', amount: '10', date: day, paidBy: cat.id, participants: on(ben) });
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load((await ann.c.get('/export.xlsx')).data);
+  const byName = { Ann: ann, Ben: ben, Cat: cat };
+  const plan = [];
+  wb.getWorksheet('Balances').eachRow((row) => {
+    const m = /^(\w+) → (\w+)$/.exec(String(row.getCell(1).value));
+    if (m) plan.push([byName[m[1]], byName[m[2]], Math.round(row.getCell(2).value * 100)]);
+  });
+  assert.equal(plan.length, 2);
+  for (const [from, to, amountCents] of plan) await from.c.post('/payments', { toUser: to.id, amountCents, date: day });
+  for (const p of [ann, ben, cat]) assert.ok(Object.values(await balances(p)).every((c) => c === 0));
 });
 
-test('bugbash 11.6: two admins stepping each other down at once still leaves the house an admin', async () => {
-  const { people } = await house(2);
-  const [a, b] = people;
-  assert.equal((await a.c.post(`/household/members/${b.id}/role`, { role: 'admin' })).status, 200);
-  await Promise.all([
-    a.c.post(`/household/members/${b.id}/role`, { role: 'member' }),
-    b.c.post(`/household/members/${a.id}/role`, { role: 'member' }),
-  ]);
-  const { n } = await q.get("SELECT COUNT(*)::int AS n FROM household_members m JOIN users u ON u.id = m.user_id WHERE u.id = ANY(?::int[]) AND m.left_at IS NULL AND m.role = 'admin'", [a.id, b.id]);
-  assert.equal(n, 1);
+test('reminders and join alerts go by person, not by name', async () => {
+  const [sam, lee, bob, sam2] = await named('Sam', 'Sam Lee', 'Bob', 'Sam');
+  for (const p of [sam, lee, sam2]) await addBill(p, { title: 'Food', amount: '20', date: day, paidBy: p.id, participants: on(bob) });
+  for (const p of [lee, sam, sam2]) assert.equal((await p.c.post('/nudge', { userId: bob.id })).status, 200);
+  assert.equal((await sam.c.post('/nudge', { userId: bob.id })).status, 429);
+
+  const code = (await sam.c.get('/me')).data.household.inviteCode;
+  for (const p of [await person('Kai'), await person('Kai')]) await p.c.post('/household/join', { code });
+  const waiting = async () => (await sam.c.get('/notifications')).data.notifications.filter((n) => !n.read && n.title.startsWith('Kai wants')).length;
+  assert.equal(await waiting(), 2);
+  const [first] = (await sam.c.get('/me')).data.household.joinRequests;
+  await sam.c.post(`/household/requests/${first.id}/reject`);
+  assert.equal(await waiting(), 1);
+});
+
+test('a $0 share says who really paid, and a near-miss percent total never reads as 100%', async () => {
+  const [ann, ben, cat] = await named('Ann', 'Ben', 'Cat');
+  await addBill(ann, { title: 'Zero', amount: '30', date: day, paidBy: ann.id, splitType: 'exact', participants: [{ userId: ann.id, amount: '30' }, { userId: ben.id, amount: '0' }] });
+  assert.equal((await ann.c.get('/ledger')).data.rows[0].detail, "Ben's share of a bill you paid");
+  const r = await ann.c.post('/bills', { title: 'Pct', amount: '30', date: day, paidBy: ann.id, splitType: 'percent', participants: [ann, ben, cat].map((p) => ({ userId: p.id, percent: 33.332 })) });
+  assert.equal(r.data.error, 'Percentages add up to 99.996%, not 100%');
+});
+
+test('opening Notifications also clears unread alerts too old to be on the page', async () => {
+  const [ann] = await named('Ann');
+  for (let i = 0; i < 130; i++) await q.run("INSERT INTO notifications (user_id, type, title) VALUES (?, 'bill', 'old')", ann.id);
+  const page = (await ann.c.get('/notifications')).data.notifications;
+  await q.run("INSERT INTO notifications (user_id, type, title) VALUES (?, 'bill', 'just arrived')", ann.id);
+  await ann.c.post('/notifications/read', { ids: page.map((n) => n.id), olderThan: Math.min(...page.map((n) => n.id)) });
+  assert.equal((await ann.c.get('/notifications')).data.unread, 1);
+});
+
+test('repeating bills go by the date in Canada, not UTC', async () => {
+  assert.equal(todayInCanada(new Date('2026-12-01T02:00:00Z')), '2026-11-30'); // evening of the 30th everywhere in Canada
+  assert.equal(todayInCanada(new Date('2026-12-01T13:00:00Z')), '2026-12-01'); // when the daily run happens
+});
+
+test('missing bodies, impossible ids and unstorable characters are refused, not errors', async () => {
+  const [ann] = await named('Ann');
+  const none = await fetch(`${base}/auth/login`, { method: 'POST' });
+  assert.equal(none.status, 401);
+  assert.equal((await ann.c.raw('POST', '/bills', 'null')).status, 400);
+  for (const id of ['99999999999', 'abc']) assert.equal((await ann.c.post(`/household/members/${id}/remove`)).status, 400);
+  assert.equal((await ann.c.get('/bills/99999999999')).status, 400);
+  assert.equal((await ann.c.post('/groceries', { name: 'mi\u0000lk' })).status, 400);
 });

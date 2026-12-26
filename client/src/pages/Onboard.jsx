@@ -122,7 +122,7 @@ function PendingJoins() {
 
 /** Shown when you're signed in but not in any house yet. */
 export default function Onboard() {
-  const { user, refresh, pendingJoins } = useSession();
+  const { user, refresh, toast, pendingJoins } = useSession();
   const waiting = pendingJoins?.length > 0;
   // Settings isn't reachable without a house, so this is where someone with no house deletes their account.
   const [deleting, setDeleting] = useState(false);
@@ -137,7 +137,7 @@ export default function Onboard() {
         </span>
         <div style={{ display: 'flex', gap: 8 }}>
           <ThemeSwitch />
-          <button className="btn btn-sm btn-ghost" onClick={async () => { await api.post('/auth/logout'); refresh(); }}>
+          <button className="btn btn-sm btn-ghost" onClick={() => api.post('/auth/logout').then(refresh, (e) => toast(e.message))}>
             Sign out
           </button>
         </div>
