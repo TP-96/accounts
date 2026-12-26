@@ -18,11 +18,17 @@ export function advanceDate(isoDate, frequency, anchorDay = null) {
 }
 
 /**
+ * Today in Canada's westernmost time zone. UTC is already on tomorrow by mid-afternoon or evening here, which added
+ * bills the day before they were due. This way a bill never shows up early anywhere in the country.
+ */
+export const todayInCanada = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+
+/**
  * Create any recurring bills that have come due (catches up if nothing ran for a while).
  * Each occurrence is claimed with a compare-and-set on next_date in the same transaction that adds the
  * bill (see createBill), so two servers can never create it twice, and a failed one is tried again later.
  */
-export async function runRecurring(today = new Date().toISOString().slice(0, 10)) {
+export async function runRecurring(today = todayInCanada()) {
   const due = await q.all('SELECT * FROM recurring_bills WHERE active = 1 AND next_date <= ?', today);
   let created = 0;
   for (const r of due) {

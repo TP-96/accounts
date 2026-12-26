@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 import { setCurrency } from './format.js';
-import { setHouse } from './house.js';
+import { getHouse, setHouse } from './house.js';
 
 const SessionCtx = createContext(null);
 
@@ -13,11 +13,16 @@ export function SessionProvider({ children }) {
   const toastId = useRef(0);
   const lastKey = useRef('');
 
+  const latest = useRef(0);
+  const shown = useRef(null); // the house on screen
   const refresh = useCallback(async () => {
+    const mine = ++latest.current;
     try {
       const data = await api.get('/me');
+      if (mine !== latest.current) return; // a newer one is on its way (e.g. you just switched house): don't go back
       setCurrency(data.household?.currency);
       setHouse(data.household?.id || null); // the server's answer wins if our remembered house was stale
+      shown.current = data.household?.id || null;
       const root = document.documentElement;
       if (data.household?.color) root.style.setProperty('--house', data.household.color);
       else root.style.removeProperty('--house');
@@ -29,6 +34,9 @@ export function SessionProvider({ children }) {
         setState({ loading: false, offline: false, user: data.user, household: data.household, households: data.households || [], pendingJoins: data.pendingJoins || [], emailEnabled: data.emailEnabled });
       }
     } catch {
+      if (mine !== latest.current) return;
+      // A house switch that didn't load: go back to the one on screen, so nothing gets saved to a house you can't see.
+      if (shown.current) setHouse(shown.current);
       // Never loaded yet: we don't know who this is, so say we can't connect rather than showing the sign-in page.
       // Already loaded: keep what's on screen.
       setState((s) => (s.loading ? { ...s, loading: false, offline: true } : s));
@@ -86,8 +94,9 @@ export function SessionProvider({ children }) {
     async (id) => {
       setHouse(id);
       await refresh();
+      if (getHouse() !== id) toast("Couldn't switch houses. Check your connection and try again.");
     },
-    [refresh]
+    [refresh, toast]
   );
 
   const value = useMemo(

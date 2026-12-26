@@ -15,9 +15,10 @@ export default function PaymentForm({ initial = {}, onClose }) {
     return b < 0 ? -b : 0; // what you owe them
   };
   // Start with the first person you owe money to, if you didn't pick someone.
-  const [toUser, setToUser] = useState(initial.toUser || firstOther);
+  const [picked, setToUser] = useState(initial.toUser || firstOther);
+  const toUser = others.some((m) => m.id === picked) ? picked : ''; // the one picked may move out while this is open
   const [amount, setAmount] = useState(initial.amountCents ? (initial.amountCents / 100).toFixed(2) : '');
-  const [amountTouched, setAmountTouched] = useState(!!initial.amountCents);
+  const [amountTouched, setAmountTouched] = useState(false);
   const setTo = (id) => {
     setToUser(id);
     if (!amountTouched) setAmount(owedTo(id) ? (owedTo(id) / 100).toFixed(2) : '');
@@ -89,6 +90,7 @@ export default function PaymentForm({ initial = {}, onClose }) {
         <label className="field">
           <span>Who did you pay?</span>
           <select className="select" value={toUser} onChange={(e) => setTo(Number(e.target.value))}>
+            {!toUser && <option value="">Pick someone</option>}
             {others.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -134,7 +136,7 @@ export default function PaymentForm({ initial = {}, onClose }) {
             <input className="input num" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => { setAmountTouched(true); setAmount(e.target.value); }} aria-label="Amount in dollars" />
           </div>
         </label>
-        {bal && parseCents(amount) > owedTo(toUser) && (
+        {toUser && bal && parseCents(amount) > owedTo(toUser) && (
           <p className="faint" style={{ margin: '-6px 0 0' }}>
             That's {money(parseCents(amount) - owedTo(toUser))} more than you owe, so {name(toUser)} will owe you that back.
           </p>

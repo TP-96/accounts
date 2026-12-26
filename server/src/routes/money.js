@@ -68,7 +68,10 @@ r.post('/bills', async (req, res) => {
     await q.run('UPDATE bills SET recurring_id = ? WHERE id = ?', rec.id, id);
     // Dated in the past? The app's form lists the ones already due and asks for them now (catchUp), rather
     // than leaving them to the background run, which showed "next on Oct 1" in November for up to 10 minutes.
-    if (req.body.catchUp && advanceDate(bill.date, req.body.repeat) <= todayIso()) await runRecurring();
+    // The app sends the phone's own date, so exactly the ones the form listed are added.
+    const near = (d) => isIsoDate(d) && Math.abs(Date.parse(d) - Date.parse(todayIso())) <= 86400000;
+    const upTo = near(req.body.catchUp) ? req.body.catchUp : todayIso();
+    if (req.body.catchUp && advanceDate(bill.date, req.body.repeat) <= upTo) await runRecurring(upTo);
   }
   res.status(201).json({ bill: await getBill(hid(req), id) });
 });

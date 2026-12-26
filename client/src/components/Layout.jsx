@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import { ReceiptText, ArrowLeftRight, Bell, Home, Plus, BarChart3, ShoppingBasket } from 'lucide-react';
 import { useSession } from '../lib/session.jsx';
@@ -30,10 +30,23 @@ const NAV = [
 const isOn = (pathname, to, group) => (to === '/' ? pathname === '/' : (group || [to]).some((g) => pathname === g || pathname.startsWith(g + '/')));
 
 export default function Layout() {
-  const { user, household, unread, refresh } = useSession();
+  const { household, unread, refresh, toast } = useSession();
   const { pathname } = useLocation();
   const [billModal, setBillModal] = useState(null);
   const [payModal, setPayModal] = useState(null);
+
+  // The house changed under an open form (you were removed from it, or moved out on another device): close the form,
+  // so what you typed for one house is never saved to another.
+  const houseId = useRef(household.id);
+  const formOpen = !!(billModal || payModal);
+  useEffect(() => {
+    if (houseId.current === household.id) return;
+    houseId.current = household.id;
+    if (!formOpen) return;
+    setBillModal(null);
+    setPayModal(null);
+    toast(`You're now looking at ${household.name}, so the form was closed and nothing was saved.`);
+  }, [household.id, household.name, formOpen, toast]);
 
   const actions = {
     // Refresh the roster first so a roommate who just joined is on the form.

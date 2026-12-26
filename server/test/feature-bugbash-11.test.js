@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import { q, person, joinAndApprove, addBill } from './harness.js';
-import { runRecurring } from '../src/recurring.js';
+import { q, person, joinAndApprove, addBill, base } from './harness.js';
+import { runRecurring, todayInCanada } from '../src/recurring.js';
 
 const day = '2026-06-01';
 const on = (...people) => people.map((p) => ({ userId: p.id }));
@@ -112,4 +112,28 @@ test('a $0 share says who really paid, and a near-miss percent total never reads
   assert.equal((await ann.c.get('/ledger')).data.rows[0].detail, "Ben's share of a bill you paid");
   const r = await ann.c.post('/bills', { title: 'Pct', amount: '30', date: day, paidBy: ann.id, splitType: 'percent', participants: [ann, ben, cat].map((p) => ({ userId: p.id, percent: 33.332 })) });
   assert.equal(r.data.error, 'Percentages add up to 99.996%, not 100%');
+});
+
+test('opening Notifications also clears unread alerts too old to be on the page', async () => {
+  const [ann] = await named('Ann');
+  for (let i = 0; i < 130; i++) await q.run("INSERT INTO notifications (user_id, type, title) VALUES (?, 'bill', 'old')", ann.id);
+  const page = (await ann.c.get('/notifications')).data.notifications;
+  await q.run("INSERT INTO notifications (user_id, type, title) VALUES (?, 'bill', 'just arrived')", ann.id);
+  await ann.c.post('/notifications/read', { ids: page.map((n) => n.id), olderThan: Math.min(...page.map((n) => n.id)) });
+  assert.equal((await ann.c.get('/notifications')).data.unread, 1);
+});
+
+test('repeating bills go by the date in Canada, not UTC', async () => {
+  assert.equal(todayInCanada(new Date('2026-12-01T02:00:00Z')), '2026-11-30'); // evening of the 30th everywhere in Canada
+  assert.equal(todayInCanada(new Date('2026-12-01T13:00:00Z')), '2026-12-01'); // when the daily run happens
+});
+
+test('missing bodies, impossible ids and unstorable characters are refused, not errors', async () => {
+  const [ann] = await named('Ann');
+  const none = await fetch(`${base}/auth/login`, { method: 'POST' });
+  assert.equal(none.status, 401);
+  assert.equal((await ann.c.raw('POST', '/bills', 'null')).status, 400);
+  for (const id of ['99999999999', 'abc']) assert.equal((await ann.c.post(`/household/members/${id}/remove`)).status, 400);
+  assert.equal((await ann.c.get('/bills/99999999999')).status, 400);
+  assert.equal((await ann.c.post('/groceries', { name: 'mi\u0000lk' })).status, 400);
 });
