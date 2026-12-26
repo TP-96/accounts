@@ -15,10 +15,11 @@ import ShoppingList from './pages/ShoppingList.jsx';
 import { Loading } from './components/ui.jsx';
 
 function Gate() {
-  const { loading, user, household } = useSession();
+  const { loading, offline, user, household } = useSession();
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   if (loading) return <Loading />;
+  if (offline) return <Loading label="Can't reach Hearth right now. Trying again…" />;
   if (!user) return <Auth />;
   if (!household) return <Onboard />;
   // Already in a house and opened someone's invite link: offer to join that house too.

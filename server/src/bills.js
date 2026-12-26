@@ -53,8 +53,17 @@ async function insertShares(t, billId, shares) {
   }
 }
 
-export async function createBill(householdId, actorId, bill, { recurringId = null, silent = false } = {}) {
+export async function createBill(householdId, actorId, bill, { recurringId = null, silent = false, claim = null } = {}) {
   const id = await tx(async (t) => {
+    // A repeating bill moves its series on to the next date in the same step as adding the bill: either both
+    // happen or neither does, and two servers running at once can't add it twice. Returns null if already claimed.
+    if (claim) {
+      const mine = await t.get(
+        'UPDATE recurring_bills SET next_date = ? WHERE id = ? AND next_date = ? AND active = 1 RETURNING id',
+        claim.to, recurringId, claim.from
+      );
+      if (!mine) return null;
+    }
     const r = await t.get(
       `INSERT INTO bills (household_id, title, description, category, amount_cents, paid_by, split_type, date, recurring_id, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
@@ -63,6 +72,7 @@ export async function createBill(householdId, actorId, bill, { recurringId = nul
     await insertShares(t, r.id, bill.shares);
     return r.id;
   });
+  if (id == null) return null;
 
   const actor = await q.get('SELECT name FROM users WHERE id = ?', actorId);
   const payer = await q.get('SELECT name FROM users WHERE id = ?', bill.paidBy);
@@ -80,12 +90,25 @@ export async function createBill(householdId, actorId, bill, { recurringId = nul
         householdId,
       });
     }
+    // Someone else said they paid: their balance moved too, so tell them.
+    if (bill.paidBy !== actorId) {
+      const owed = bill.shares.filter((s) => s.userId !== bill.paidBy).reduce((a, s) => a + s.shareCents, 0);
+      await notify([bill.paidBy], {
+        type: 'bill',
+        title: `${actor.name} added "${bill.title}" as paid by you${recurringId ? `, ${monthDay(bill.date)}` : ''}`,
+        body: `${fmt(bill.amountCents)} total${owed ? `, and your roommates owe you ${fmt(owed)} of it` : ''}. If you didn't pay this, ask ${actor.name} to fix it.`,
+        link: `/bills/${id}`,
+        householdId,
+      });
+    }
   }
   return id;
 }
 
 export async function updateBill(householdId, actorId, billId, bill) {
-  await tx(async (t) => {
+  const before = await tx(async (t) => {
+    // Everyone whose balance this bill touched until now, including anyone about to be taken off it.
+    const was = await t.all('SELECT user_id AS id FROM bill_shares WHERE bill_id = ? UNION SELECT paid_by FROM bills WHERE id = ?', billId, billId);
     await t.run(
       `UPDATE bills SET title=?, description=?, category=?, amount_cents=?, paid_by=?, split_type=?, date=?, updated_at=now_iso()
         WHERE id=? AND household_id=?`,
@@ -93,11 +116,14 @@ export async function updateBill(householdId, actorId, billId, bill) {
     );
     await t.run('DELETE FROM bill_shares WHERE bill_id = ?', billId);
     await insertShares(t, billId, bill.shares);
+    return was.map((w) => w.id);
   });
   const actor = await q.get('SELECT name FROM users WHERE id = ?', actorId);
   await logActivity(householdId, actorId, 'bill.updated', `${actor.name} edited "${bill.title}"`);
-  const affected = bill.shares.map((s) => s.userId).filter((id) => id !== actorId);
-  await notify(affected, { type: 'bill', title: `${actor.name} edited "${bill.title}"`, body: 'Your balance may have changed.', link: `/bills/${billId}`, householdId });
+  const now = [bill.paidBy, ...bill.shares.map((s) => s.userId)];
+  const removed = before.filter((id) => !now.includes(id) && id !== actorId);
+  await notify(removed, { type: 'bill', title: `${actor.name} took you off "${bill.title}"`, body: 'This bill no longer counts toward your balance.', link: `/bills/${billId}`, householdId });
+  await notify(now.filter((id) => id !== actorId), { type: 'bill', title: `${actor.name} edited "${bill.title}"`, body: 'Your balance may have changed.', link: `/bills/${billId}`, householdId });
 }
 
 export async function getBill(householdId, billId) {

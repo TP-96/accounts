@@ -67,15 +67,15 @@ export async function endOtherSessions(userId) {
 }
 
 /** Attaches req.user from a Bearer token, a ?dl= download token, or the session cookie. */
-export async function loadUser(req, _res, next) {
+export async function loadUser(req, res, next) {
   req.user = null;
   const header = req.headers.authorization || '';
   const bearer = header.startsWith('Bearer ') ? header.slice(7) : null;
   // A download link only opens the export itself, never the rest of the API.
   const download = typeof req.query?.dl === 'string' && req.path === '/export.xlsx' ? req.query.dl : null;
   const token = bearer || req.cookies?.[COOKIE];
+  let uid = null;
   try {
-    let uid = null;
     if (download) {
       const p = jwt.verify(download, SECRET);
       if (p.purpose === 'export') uid = p.uid;
@@ -83,6 +83,10 @@ export async function loadUser(req, _res, next) {
       const p = jwt.verify(token, SECRET);
       if (!p.purpose) uid = p.uid;
     }
+  } catch {
+    uid = null; // expired or tampered with: signed out
+  }
+  try {
     if (uid) {
       let user = await q.get('SELECT * FROM users WHERE id = ?', uid);
       // A password change or reset ends sessions started before it (same-second tokens, like the new one, still count).
@@ -101,8 +105,11 @@ export async function loadUser(req, _res, next) {
         if (want && !mine.includes(want)) req.houseGone = true;
       }
     }
-  } catch {
-    req.user = null;
+  } catch (err) {
+    // The database didn't answer. That says nothing about whether they're signed in, so don't answer as if they
+    // weren't: the app would drop them on the sign-in page and lose whatever they were typing.
+    console.error('[auth] could not load the user:', err.message);
+    return res.status(503).json({ error: "Can't reach the database right now. Try again in a moment." });
   }
   next();
 }

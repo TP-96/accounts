@@ -7,7 +7,7 @@ import { Loading } from '../components/ui.jsx';
 import { HouseChip } from '../components/HouseSwitcher.jsx';
 
 export default function Notifications() {
-  const { setUnread, bump, emailEnabled, user, household, households, switchHouse } = useSession();
+  const { setUnread, bump, toast, emailEnabled, user, household, households, switchHouse } = useSession();
   const nav = useNavigate();
   const { data } = useData('/notifications');
 
@@ -19,8 +19,9 @@ export default function Notifications() {
     if (!ids.length) return undefined;
     const t = setTimeout(async () => {
       try {
-        await api.post('/notifications/read', { ids });
-        setUnread((u) => Math.max(0, u - ids.length));
+        const older = data.notifications.length >= 100; // the page is full: older ones can't be shown, so clear them too
+        await api.post('/notifications/read', { ids, olderThan: older ? Math.min(...data.notifications.map((n) => n.id)) : undefined });
+        setUnread((u) => Math.max(0, u - (older ? data.unread : ids.length)));
       } catch {
         /* offline: they stay unread and get marked next time */
       }
@@ -46,9 +47,13 @@ export default function Notifications() {
           <button
             className="btn btn-sm"
             onClick={async () => {
-              await api.post('/notifications/read');
-              setUnread(0);
-              bump();
+              try {
+                await api.post('/notifications/read');
+                setUnread(0);
+                bump();
+              } catch (e) {
+                toast(e.message);
+              }
             }}
           >
             Mark all read

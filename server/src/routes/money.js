@@ -68,7 +68,10 @@ r.post('/bills', async (req, res) => {
     await q.run('UPDATE bills SET recurring_id = ? WHERE id = ?', rec.id, id);
     // Dated in the past? The app's form lists the ones already due and asks for them now (catchUp), rather
     // than leaving them to the background run, which showed "next on Oct 1" in November for up to 10 minutes.
-    if (req.body.catchUp && advanceDate(bill.date, req.body.repeat) <= todayIso()) await runRecurring();
+    // The app sends the phone's own date, so exactly the ones the form listed are added.
+    const near = (d) => isIsoDate(d) && Math.abs(Date.parse(d) - Date.parse(todayIso())) <= 86400000;
+    const upTo = near(req.body.catchUp) ? req.body.catchUp : todayIso();
+    if (req.body.catchUp && advanceDate(bill.date, req.body.repeat) <= upTo) await runRecurring(upTo);
   }
   res.status(201).json({ bill: await getBill(hid(req), id) });
 });
@@ -137,7 +140,7 @@ r.delete('/bills/:id', async (req, res) => {
     await t.run('UPDATE payments SET bill_id = NULL WHERE bill_id = ?', bill.id);
   });
   await logActivity(hid(req), req.user.id, 'bill.deleted', `${req.user.name} deleted "${bill.title}" (${fmt(bill.amountCents)})`);
-  await notify(bill.shares.map((s) => s.userId).filter((u) => u !== req.user.id), {
+  await notify([bill.paidBy, ...bill.shares.map((s) => s.userId)].filter((u) => u !== req.user.id), {
     type: 'bill',
     title: `${req.user.name} deleted "${bill.title}"`,
     body: `The ${fmt(bill.amountCents)} bill no longer counts toward balances.`,
@@ -308,9 +311,9 @@ r.post('/nudge', async (req, res) => {
   if (!bal || bal.balanceCents <= 0) throw new ValidationError("They don't owe you anything right now");
   // One reminder a day is plenty: tapping "Remind" five times shouldn't send five alerts (and emails).
   const recent = await q.get(
-    `SELECT 1 AS ok FROM notifications WHERE user_id = ? AND household_id = ? AND type = 'reminder' AND title LIKE ?
+    `SELECT 1 AS ok FROM notifications WHERE user_id = ? AND household_id = ? AND type = 'reminder' AND from_user = ?
         AND created_at >= to_char((now() - interval '20 hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
-    target, hid(req), `Reminder: you owe ${req.user.name.replace(/[%_\\]/g, (c) => `\\${c}`)} %`
+    target, hid(req), req.user.id
   );
   if (recent) return res.status(429).json({ error: `You already reminded ${bal.user.name} today. Give them a day to pay you back.` });
   await notify([target], {
@@ -319,6 +322,7 @@ r.post('/nudge', async (req, res) => {
     body: `${req.user.name} sent a friendly nudge. Record the payment in Hearth once you've paid.`,
     link: '/settle',
     householdId: hid(req),
+    fromUser: req.user.id,
   });
   res.json({ ok: true });
 });

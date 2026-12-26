@@ -184,6 +184,7 @@ export function findDate(lines, today = new Date()) {
     const a = +m[1], b = +m[2], y = +m[3];
     add(validDate(y, a, b), a > 12 ? 0 : 2); // MM/DD
     add(validDate(y, b, a), b > 12 ? 0 : 2); // DD/MM
+    if (m[1].length === 2 && m[3].length === 2) add(validDate(a, b, y), 2); // YY/MM/DD, common in Canada
   }
 
   const mon = '(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\\.?';

@@ -237,6 +237,11 @@ const MIGRATIONS = [
     // Deleting your account: the row stays so old bills keep their names, but it can't be signed into again.
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TEXT`,
   ],
+  [
+    11,
+    // Who an alert is about (who sent the reminder, who wants to join). Names can't tell: two people can share one.
+    `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS from_user INTEGER REFERENCES users(id)`,
+  ],
 ];
 
 /** "a = ? AND b = ?" -> "a = $1 AND b = $2" (skips ? inside quoted strings). */
