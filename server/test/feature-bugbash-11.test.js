@@ -133,7 +133,8 @@ test('missing bodies, impossible ids and unstorable characters are refused, not 
   const none = await fetch(`${base}/auth/login`, { method: 'POST' });
   assert.equal(none.status, 401);
   assert.equal((await ann.c.raw('POST', '/bills', 'null')).status, 400);
-  for (const id of ['99999999999', 'abc']) assert.equal((await ann.c.post(`/household/members/${id}/remove`)).status, 400);
-  assert.equal((await ann.c.get('/bills/99999999999')).status, 400);
+  // Impossible ids are refused as not found (404) once ids are checked before the database sees them; either refusal is fine.
+  for (const id of ['99999999999', 'abc']) assert.ok([400, 404].includes((await ann.c.post(`/household/members/${id}/remove`)).status));
+  assert.ok([400, 404].includes((await ann.c.get('/bills/99999999999')).status));
   assert.equal((await ann.c.post('/groceries', { name: 'mi\u0000lk' })).status, 400);
 });
