@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { q } from './db.js';
-import { balancesFor, householdNets, ledgerFor, simplifyDebts } from './balances.js';
+import { balancesFor, householdNets, ledgerFor, settleUpPayments } from './balances.js';
 
 const MONEY = '"$"#,##0.00;[Red]-"$"#,##0.00';
 const HEADER_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2A2640' } };
@@ -102,8 +102,10 @@ export async function buildWorkbook(householdId, userId) {
     wsBal.addRow({ who: p.user.name, net: cents(p.balanceCents), meaning: p.balanceCents > 0 ? `owes ${me}` : p.balanceCents < 0 ? `${me} owes them` : 'settled up' })
   );
   wsBal.addRow([]);
-  wsBal.addRow(['Suggested settle-up (fewest payments)']).font = { bold: true };
-  const plan = await simplifyDebts(householdId);
+  wsBal.addRow(['To settle up']).font = { bold: true };
+  // Balances are kept between each pair, so only payments along those pairs clear them. A "fewest payments" plan
+  // (Ann pays Cat for what she owes Ben) would leave all three showing debts.
+  const plan = await settleUpPayments(householdId);
   if (!plan.length) wsBal.addRow(['Everyone is settled up 🎉']);
   plan.forEach((p) => wsBal.addRow({ who: `${p.from.name} → ${p.to.name}`, net: cents(p.amountCents) }));
 

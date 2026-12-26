@@ -18,7 +18,8 @@ export default function BillDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(null);
 
-  if (error)
+  // Only when the server says so: a dropped connection isn't a deleted bill (useData keeps trying).
+  if (error?.status === 404)
     return (
       <div className="empty">
         <h3>That bill doesn't exist anymore</h3>

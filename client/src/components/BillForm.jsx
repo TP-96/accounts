@@ -75,10 +75,10 @@ function preview(splitType, totalCents, rows) {
   }
   const pcts = on.map((r) => Math.max(0, num(r.value) || 0));
   const pctSum = pcts.reduce((a, b) => a + b, 0);
-  const left = Math.round((100 - pctSum) * 100) / 100;
+  const left = Math.round((100 - pctSum) * 1000) / 1000;
   // Same largest-remainder rounding as the server, so the preview matches to the cent.
   const shares = pctSum > 0 ? largestRemainder(totalCents, on, pcts) : {};
-  if (Math.abs(left) < 0.001) return { shares, ok: true, msg: 'Adds up to 100%' };
+  if (Math.abs(100 - pctSum) <= 0.001) return { shares, ok: true, msg: 'Adds up to 100%' };
   return { shares, ok: false, msg: left > 0 ? `${left}% left to assign` : `${-left}% over 100%` };
 }
 

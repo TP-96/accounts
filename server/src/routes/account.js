@@ -349,6 +349,7 @@ export async function joinHousehold(user, code) {
       body: "They used your invite code. Open Hearth to let them in, or turn them down. They can't see anything until you do.",
       link: '/',
       householdId: h.id,
+      fromUser: user.id,
     });
   }
   return { ...h, pending: true };
@@ -419,9 +420,11 @@ r.post('/household/requests/:id/reject', requireHousehold, (req, res) => decide(
 /** Once a request is answered (or taken back), the "X wants to join" alerts no longer need anyone: mark them read. */
 async function clearJoinAlerts(householdId, user) {
   const h = await q.get('SELECT name FROM households WHERE id = ?', householdId);
+  // Their "wants to join" alert is the only 'member' alert that names who it's from. Older ones didn't, so match those by title.
   await q.run(
-    "UPDATE notifications SET read_at = now_iso() WHERE household_id = ? AND type = 'member' AND title = ? AND read_at IS NULL",
-    householdId, `${user.name} wants to join ${h.name}`
+    `UPDATE notifications SET read_at = now_iso() WHERE household_id = ? AND type = 'member' AND read_at IS NULL
+        AND (from_user = ? OR (from_user IS NULL AND title = ?))`,
+    householdId, user.id, `${user.name} wants to join ${h.name}`
   );
 }
 

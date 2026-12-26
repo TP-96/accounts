@@ -6,7 +6,7 @@ import { setHouse } from './house.js';
 const SessionCtx = createContext(null);
 
 export function SessionProvider({ children }) {
-  const [state, setState] = useState({ loading: true, user: null, household: null, households: [], pendingJoins: [], emailEnabled: false });
+  const [state, setState] = useState({ loading: true, offline: false, user: null, household: null, households: [], pendingJoins: [], emailEnabled: false });
   const [version, setVersion] = useState(0); // bump to refetch data everywhere
   const [unread, setUnread] = useState(0);
   const [toasts, setToasts] = useState([]);
@@ -23,15 +23,23 @@ export function SessionProvider({ children }) {
       else root.style.removeProperty('--house');
       // Skip the update when nothing changed, so a background refresh never re-renders everything.
       const key = JSON.stringify([data.user, data.household, data.households, data.pendingJoins]);
-      if (key === lastKey.current) setState((s) => (s.loading ? { ...s, loading: false } : s));
+      if (key === lastKey.current) setState((s) => (s.loading || s.offline ? { ...s, loading: false, offline: false } : s));
       else {
         lastKey.current = key;
-        setState({ loading: false, user: data.user, household: data.household, households: data.households || [], pendingJoins: data.pendingJoins || [], emailEnabled: data.emailEnabled });
+        setState({ loading: false, offline: false, user: data.user, household: data.household, households: data.households || [], pendingJoins: data.pendingJoins || [], emailEnabled: data.emailEnabled });
       }
     } catch {
-      setState((s) => ({ ...s, loading: false }));
+      // Never loaded yet: we don't know who this is, so say we can't connect rather than showing the sign-in page.
+      // Already loaded: keep what's on screen.
+      setState((s) => (s.loading ? { ...s, loading: false, offline: true } : s));
     }
   }, []);
+
+  useEffect(() => {
+    if (!state.offline) return undefined;
+    const t = setInterval(refresh, 5000);
+    return () => clearInterval(t);
+  }, [state.offline, refresh]);
 
   useEffect(() => {
     refresh();
@@ -114,7 +122,10 @@ export function SessionProvider({ children }) {
 
 export const useSession = () => useContext(SessionCtx);
 
-/** Fetch JSON on mount and whenever the global data version (or deps) change. */
+/**
+ * Fetch JSON on mount and whenever the global data version (or deps) change. If the connection or server fails,
+ * try again (after 2, 4, 8… up to 30 seconds) so a page never sticks on "Loading…". A real "no" isn't retried.
+ */
 export function useData(url, deps = []) {
   const { version } = useSession();
   const [data, setData] = useState(null);
@@ -122,12 +133,20 @@ export function useData(url, deps = []) {
   useEffect(() => {
     if (!url) return undefined;
     let alive = true;
-    api
-      .get(url)
-      .then((d) => alive && (setData(d), setError(null)))
-      .catch((e) => alive && setError(e));
+    let timer = null;
+    const load = (wait) =>
+      api
+        .get(url)
+        .then((d) => alive && (setData(d), setError(null)))
+        .catch((e) => {
+          if (!alive) return;
+          setError(e);
+          if (!e.status || e.status >= 500) timer = setTimeout(() => load(Math.min(wait * 2, 30000)), wait);
+        });
+    load(2000);
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, version, ...deps]);
