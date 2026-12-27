@@ -72,7 +72,7 @@ server/src/
   routes/extras.js     stats, comments, restoring deleted bills
   routes/groceries.js  the shared house shopping list
   money.js             split maths in integer cents
-  balances.js          pairwise balances, debt simplification, ledger
+  balances.js          pairwise balances, settling up, ledger
   routes/codes.js      emailed sign-in / sign-up / password-reset codes
   bills.js recurring.js export.js notify.js auth.js routes/
 client/src/

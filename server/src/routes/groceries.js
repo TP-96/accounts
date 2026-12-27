@@ -1,7 +1,7 @@
 // The house grocery list. It's shared: every current roommate can add, edit, tick off and remove items,
 // the same way anyone in the house can comment on a bill. Items never leave their house.
 import { Router } from 'express';
-import { q } from '../db.js';
+import { q, toId } from '../db.js';
 import { requireHousehold } from '../auth.js';
 import { ValidationError } from '../money.js';
 
@@ -38,8 +38,8 @@ function cleanQty(v) {
 }
 
 const itemInHouse = (req) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return null;
+  const id = toId(req.params.id);
+  if (!id) return null;
   return q.get(`${SELECT} WHERE g.id = ? AND g.household_id = ?`, id, hid(req));
 };
 

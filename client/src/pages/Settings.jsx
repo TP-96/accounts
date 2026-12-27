@@ -234,6 +234,15 @@ function HouseSettings() {
       toast(e.message);
     }
   };
+  const saveHouse = async (patch, done) => {
+    try {
+      await api.patch('/household', patch);
+      await refresh();
+      if (done) toast(done);
+    } catch (e) {
+      toast(e.message);
+    }
+  };
   const [houseName, setHouseName] = useState(household.name);
   const [removing, setRemoving] = useState(null);
   const [removeError, setRemoveError] = useState(null);
@@ -325,9 +334,7 @@ function HouseSettings() {
         <button
           className="btn btn-sm"
           onClick={async () => {
-            await api.patch('/household', { regenerateCode: true });
-            await refresh();
-            toast('New invite code made. The old one no longer works.');
+            await saveHouse({ regenerateCode: true }, 'New invite code made. The old one no longer works.');
           }}
         >
           <RefreshCw size={15} /> New code
@@ -340,9 +347,7 @@ function HouseSettings() {
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          await api.patch('/household', { name: houseName.trim() });
-          await refresh();
-          toast('House renamed');
+          await saveHouse({ name: houseName.trim() }, 'House renamed');
         }}
       >
         <Row title="House name">
@@ -365,10 +370,7 @@ function HouseSettings() {
               aria-pressed={household.color === c}
               aria-label={`Use this colour for ${household.name}`}
               disabled={!isAdmin}
-              onClick={async () => {
-                await api.patch('/household', { color: c });
-                await refresh();
-              }}
+              onClick={() => saveHouse({ color: c })}
             />
           ))}
         </div>
@@ -459,7 +461,7 @@ function Appearance() {
 
 /* ---------------- Sign-in & security ---------------- */
 function Security() {
-  const { user, refresh } = useSession();
+  const { user, refresh, toast } = useSession();
   const [save, error] = useSave();
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   return (
@@ -495,8 +497,12 @@ function Security() {
         <button
           className="btn"
           onClick={async () => {
-            await api.post('/auth/logout');
-            await refresh();
+            try {
+              await api.post('/auth/logout');
+              await refresh();
+            } catch (e) {
+              toast(e.message);
+            }
           }}
         >
           <LogOut size={17} /> Sign out

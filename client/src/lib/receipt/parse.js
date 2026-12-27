@@ -49,7 +49,7 @@ const RE = {
   payment: /\b(visa|master\s*card|mastercard|amex|american\s*express|debit|interac|credit|card|paid|payment|tend(ered)?|approved|apple\s*pay|google\s*pay)\b/i,
   cash: /\b(cash|tendered|change|chg)\b/i,
   change: /\b(change|chg|change\s*due)\b/i,
-  skipItem: /\b(sub\s*-?\s*total|sous[\s-]*total|total|tax|h\.?s\.?t|g\.?s\.?t|p\.?s\.?t|q\.?s\.?t|tps|tvq|balance|amount\s*due|change|cash|visa|master\s*card|mastercard|debit|interac|credit|card|tend|payment|points|savings?|saved|auth|approval|ref(erence)?|tip|gratuity|rounding|account|acct|invoice|order\s*#|tel|phone)\b/i,
+  skipItem: /\b(sub\s*-?\s*total|sous[\s-]*total|total|montant|tax|h\.?s\.?t|g\.?s\.?t|p\.?s\.?t|q\.?s\.?t|tps|tvq|balance|amount\s*due|change|cash|visa|master\s*card|mastercard|debit|interac|credit|card|tend|payment|points|savings?|saved|auth|approval|ref(erence)?|tip|gratuity|rounding|account|acct|invoice|order\s*#|tel|phone)\b/i,
 };
 
 /** Fix the most common OCR mistakes inside numbers. */
@@ -184,6 +184,7 @@ export function findDate(lines, today = new Date()) {
     const a = +m[1], b = +m[2], y = +m[3];
     add(validDate(y, a, b), a > 12 ? 0 : 2); // MM/DD
     add(validDate(y, b, a), b > 12 ? 0 : 2); // DD/MM
+    if (m[1].length === 2 && m[3].length === 2) add(validDate(a, b, y), 2); // YY/MM/DD, common in Canada
   }
 
   const mon = '(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\\.?';

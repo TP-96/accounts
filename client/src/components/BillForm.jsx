@@ -75,10 +75,10 @@ function preview(splitType, totalCents, rows) {
   }
   const pcts = on.map((r) => Math.max(0, num(r.value) || 0));
   const pctSum = pcts.reduce((a, b) => a + b, 0);
-  const left = Math.round((100 - pctSum) * 100) / 100;
+  const left = Math.round((100 - pctSum) * 1000) / 1000;
   // Same largest-remainder rounding as the server, so the preview matches to the cent.
   const shares = pctSum > 0 ? largestRemainder(totalCents, on, pcts) : {};
-  if (Math.abs(left) < 0.001) return { shares, ok: true, msg: 'Adds up to 100%' };
+  if (Math.abs(100 - pctSum) <= 0.001) return { shares, ok: true, msg: 'Adds up to 100%' };
   return { shares, ok: false, msg: left > 0 ? `${left}% left to assign` : `${-left}% over 100%` };
 }
 
@@ -95,7 +95,8 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
   const [description, setDescription] = useState(bill?.description || initial.description || '');
   const [category, setCategory] = useState(bill?.category || initial.category || 'other');
   const [date, setDate] = useState(bill?.date || today());
-  const [paidBy, setPaidBy] = useState(bill?.paidBy || user.id);
+  const [pickedPayer, setPaidBy] = useState(bill?.paidBy || user.id);
+  const paidBy = members.some((m) => m.id === pickedPayer) ? pickedPayer : user.id; // the one picked may move out while this is open
   const [splitType, setSplitType] = useState(bill?.splitType || 'equal');
   const [repeat, setRepeat] = useState('none');
   // Editing a bill from a series that's still repeating: offer to change the bills still to come, too.
@@ -202,7 +203,7 @@ export default function BillForm({ bill, initial = {}, onClose, onSaved }) {
       splitType,
       amountCents: totalCents,
       repeat: editing ? undefined : repeat,
-      catchUp: !editing && repeat !== 'none' ? true : undefined, // add any already-due repeats now (the form says so)
+      catchUp: !editing && repeat !== 'none' ? today() : undefined, // add any already-due repeats now (the form says so)
       alsoFuture: series ? alsoFuture : undefined,
       participants: rows
         .filter((r) => r.on)

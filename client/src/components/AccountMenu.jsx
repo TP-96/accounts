@@ -7,7 +7,7 @@ import { Avatar } from './ui.jsx';
 
 /** Tap your initials (top right) for your account: settings, appearance and signing out. */
 export default function AccountMenu() {
-  const { user, refresh } = useSession();
+  const { user, refresh, toast } = useSession();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const box = useRef(null);
@@ -29,8 +29,8 @@ export default function AccountMenu() {
     setBusy(true);
     try {
       await api.post('/auth/logout');
-    } catch {
-      /* already signed out */
+    } catch (e) {
+      toast(e.message); // e.g. offline: they're still signed in, so say so
     }
     setOpen(false);
     nav('/');

@@ -5,6 +5,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+/**
+ * A row id from the address or a query string: a whole number that fits Postgres's integer column, or 0
+ * (which matches nothing). "abc", 1.5 or 99999999999 would otherwise make Postgres throw and the app show a 500.
+ */
+export function toId(v) {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 && n <= 2147483647 ? n : 0;
+}
+
 export const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 export const DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), 'data');
 
@@ -236,6 +245,11 @@ const MIGRATIONS = [
     10,
     // Deleting your account: the row stays so old bills keep their names, but it can't be signed into again.
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TEXT`,
+  ],
+  [
+    11,
+    // Who an alert is about (who sent the reminder, who wants to join). Names can't tell: two people can share one.
+    `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS from_user INTEGER REFERENCES users(id)`,
   ],
 ];
 

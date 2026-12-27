@@ -74,7 +74,7 @@ export function splitPercent(totalCents, entries) {
   const pcts = entries.map((e) => decimal(e.percent));
   if (pcts.some((p) => !Number.isFinite(p) || p < 0)) throw new ValidationError('Percentages must be positive numbers');
   const total = pcts.reduce((a, b) => a + b, 0);
-  if (Math.abs(total - 100) > 0.001) throw new ValidationError(`Percentages add up to ${round2(total)}%, not 100%`);
+  if (Math.abs(total - 100) > 0.001) throw new ValidationError(`Percentages add up to ${round3(total)}%, not 100%`);
 
   // Scale by the actual total (not 100), so 33.333 + 33.333 + 33.334 or a tiny rounding slip still splits the whole bill.
   const raw = entries.map((e, i) => {
@@ -139,4 +139,4 @@ export function fmt(cents, currency = 'CAD') {
   return new Intl.NumberFormat('en-CA', { style: 'currency', currency }).format(cents / 100);
 }
 
-const round2 = (n) => Math.round(n * 100) / 100;
+const round3 = (n) => Math.round(n * 1000) / 1000; // fine enough that a total we refuse never reads as 100

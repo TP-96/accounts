@@ -11,8 +11,11 @@ import { Avatar, Loading } from '../components/ui.jsx';
 export default function Ledger() {
   const { user, household, memberById, toast } = useSession();
   const [params, setParams] = useSearchParams();
-  const as = Number(params.get('as')) || user.id;
-  const withId = Number(params.get('with')) || null;
+  // The address can name someone from another house (you switched houses with this page open): fall back to you and everyone.
+  const asked = Number(params.get('as'));
+  const as = household.members.some((m) => m.id === asked) ? asked : user.id;
+  const askedWith = Number(params.get('with'));
+  const withId = askedWith && askedWith !== as && memberById(askedWith) ? askedWith : null;
   const viewer = memberById(as);
   const others = household.members.filter((m) => m.id !== as);
 
@@ -171,7 +174,7 @@ export default function Ledger() {
                       <div className="faint">{you ? r.detail : r.detail.replace(/\byou\b/gi, viewer.name).replace(/\bYour\b/, `${viewer.name}'s`)}</div>
                     </td>
                     {!withId && <td className="col-with">{r.counterpart.name}</td>}
-                    <td className={`r ${r.effectCents > 0 ? 'owed' : 'owe'}`}>
+                    <td className={`r ${r.effectCents > 0 ? 'owed' : r.effectCents < 0 ? 'owe' : ''}`}>
                       {money(r.effectCents, { signed: true })}
                       <div className="faint show-sm run-sm">Balance {money(r.runningCents, { signed: true })}</div>
                     </td>

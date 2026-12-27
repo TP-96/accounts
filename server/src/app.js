@@ -44,6 +44,11 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json({ limit: '100kb' }));
+app.use((req, _res, next) => {
+  // No body, or a body that isn't an object (a bare null): treat it as an empty form.
+  if (!req.body || typeof req.body !== 'object') req.body = {};
+  next();
+});
 app.use(cookieParser());
 
 const api = express.Router();
@@ -99,8 +104,10 @@ api.get('/notifications', requireUser, async (req, res) => {
 });
 api.post('/notifications/read', requireUser, async (req, res) => {
   const ids = Array.isArray(req.body.ids) ? req.body.ids.map(Number).filter(Number.isInteger) : null;
+  // olderThan: alerts too old to be on the page (it shows 100). They can't be opened any more, so they mustn't hold the count up.
+  const olderThan = Number.isInteger(req.body.olderThan) ? req.body.olderThan : 0;
   if (ids?.length) {
-    await q.run('UPDATE notifications SET read_at = now_iso() WHERE id = ANY(?::int[]) AND user_id = ? AND read_at IS NULL', ids, req.user.id);
+    await q.run('UPDATE notifications SET read_at = now_iso() WHERE (id = ANY(?::int[]) OR id < ?) AND user_id = ? AND read_at IS NULL', ids, olderThan, req.user.id);
   } else {
     await q.run('UPDATE notifications SET read_at = now_iso() WHERE user_id = ? AND read_at IS NULL', req.user.id);
   }
@@ -140,6 +147,8 @@ app.use((err, _req, res, _next) => {
   // Checked first: body-parser errors also carry a 400 status, but their message is a raw parser detail.
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'That request is too large' });
+  // Postgres refusing a value itself: an id too big or not a number, or a character it can't store.
+  if (['22003', '22P02', '22021'].includes(err.code)) return res.status(400).json({ error: "Something in that request isn't valid. Check it and try again." });
   if (err.status && err.status < 500) return res.status(err.status).json({ error: err.message });
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on our end' });

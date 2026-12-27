@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { q, tx } from '../db.js';
+import { q, tx, toId } from '../db.js';
 import { requireHousehold } from '../auth.js';
 import { normalizeBill, createBill, updateBill, getBill, serializeBill, CATEGORIES, formerOnBill } from '../bills.js';
 import { toCents, fmt, ValidationError, isIsoDate } from '../money.js';
@@ -13,7 +13,7 @@ r.use(requireHousehold);
 
 const hid = (req) => req.user.household_id;
 const isMember = async (householdId, userId) =>
-  Number.isInteger(userId) && !!(await q.get('SELECT 1 AS ok FROM active_members WHERE id = ? AND household_id = ?', userId, householdId));
+  !!toId(userId) && !!(await q.get('SELECT 1 AS ok FROM active_members WHERE id = ? AND household_id = ?', userId, householdId));
 const nameOf = async (id) => (await q.get('SELECT name FROM users WHERE id = ?', id))?.name || 'Someone';
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -49,7 +49,7 @@ r.get('/bills', async (req, res) => {
 });
 
 r.get('/bills/:id', async (req, res) => {
-  const bill = await getBill(hid(req), Number(req.params.id));
+  const bill = await getBill(hid(req), toId(req.params.id));
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   res.json({ bill });
 });
@@ -68,7 +68,10 @@ r.post('/bills', async (req, res) => {
     await q.run('UPDATE bills SET recurring_id = ? WHERE id = ?', rec.id, id);
     // Dated in the past? The app's form lists the ones already due and asks for them now (catchUp), rather
     // than leaving them to the background run, which showed "next on Oct 1" in November for up to 10 minutes.
-    if (req.body.catchUp && advanceDate(bill.date, req.body.repeat) <= todayIso()) await runRecurring();
+    // The app sends the phone's own date, so exactly the ones the form listed are added.
+    const near = (d) => isIsoDate(d) && Math.abs(Date.parse(d) - Date.parse(todayIso())) <= 86400000;
+    const upTo = near(req.body.catchUp) ? req.body.catchUp : todayIso();
+    if (req.body.catchUp && advanceDate(bill.date, req.body.repeat) <= upTo) await runRecurring(upTo);
   }
   res.status(201).json({ bill: await getBill(hid(req), id) });
 });
@@ -86,7 +89,7 @@ export async function notCreator(req, res, createdBy, verb) {
 }
 
 r.put('/bills/:id', async (req, res) => {
-  const id = Number(req.params.id);
+  const id = toId(req.params.id);
   const bill = await getBill(hid(req), id);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   if (await notCreator(req, res, bill.createdBy, 'edit')) return;
@@ -123,7 +126,7 @@ r.put('/bills/:id', async (req, res) => {
 });
 
 r.delete('/bills/:id', async (req, res) => {
-  const bill = await getBill(hid(req), Number(req.params.id));
+  const bill = await getBill(hid(req), toId(req.params.id));
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   if (await notCreator(req, res, bill.createdBy, 'delete')) return;
   const gone = await formerOnBill(hid(req), bill);
@@ -137,7 +140,7 @@ r.delete('/bills/:id', async (req, res) => {
     await t.run('UPDATE payments SET bill_id = NULL WHERE bill_id = ?', bill.id);
   });
   await logActivity(hid(req), req.user.id, 'bill.deleted', `${req.user.name} deleted "${bill.title}" (${fmt(bill.amountCents)})`);
-  await notify(bill.shares.map((s) => s.userId).filter((u) => u !== req.user.id), {
+  await notify([bill.paidBy, ...bill.shares.map((s) => s.userId)].filter((u) => u !== req.user.id), {
     type: 'bill',
     title: `${req.user.name} deleted "${bill.title}"`,
     body: `The ${fmt(bill.amountCents)} bill no longer counts toward balances.`,
@@ -149,7 +152,7 @@ r.delete('/bills/:id', async (req, res) => {
 
 /** "I paid my share" — records a payment to the bill's payer for whatever is still outstanding. */
 r.post('/bills/:id/pay-share', async (req, res) => {
-  const bill = await getBill(hid(req), Number(req.params.id));
+  const bill = await getBill(hid(req), toId(req.params.id));
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   const userId = req.user.id; // you can only mark your own share as paid
   const share = bill.shares.find((s) => s.userId === userId);
@@ -177,8 +180,8 @@ r.get('/recurring', async (req, res) => {
 });
 
 r.delete('/recurring/:id', async (req, res) => {
-  const id = Number(req.params.id);
-  const rec = Number.isInteger(id) && (await q.get('SELECT * FROM recurring_bills WHERE id = ? AND household_id = ? AND active = 1', id, hid(req)));
+  const id = toId(req.params.id);
+  const rec = !!id && (await q.get('SELECT * FROM recurring_bills WHERE id = ? AND household_id = ? AND active = 1', id, hid(req)));
   if (!rec) return res.status(404).json({ error: 'That repeating bill is not running' });
   // Same rule as editing a bill: whoever set it up, or a house admin.
   if (rec.created_by !== req.user.id && !(await isAdmin(hid(req), req.user.id))) {
@@ -250,8 +253,8 @@ r.post('/payments', async (req, res) => {
 });
 
 r.delete('/payments/:id', async (req, res) => {
-  const id = Number(req.params.id);
-  const p = Number.isInteger(id) && (await q.get('SELECT * FROM payments WHERE id = ? AND household_id = ? AND deleted_at IS NULL', id, hid(req)));
+  const id = toId(req.params.id);
+  const p = !!id && (await q.get('SELECT * FROM payments WHERE id = ? AND household_id = ? AND deleted_at IS NULL', id, hid(req)));
   if (!p) return res.status(404).json({ error: 'Payment not found' });
   // Whoever recorded it, the two people it's between, or a house admin may remove it.
   const involved = [p.created_by, p.from_user, p.to_user].includes(req.user.id);
@@ -292,7 +295,7 @@ r.get('/ledger', async (req, res) => {
   if (!(await isMember(hid(req), perspective))) return res.status(404).json({ error: 'Not a household member' });
   const withId = req.query.with ? Number(req.query.with) : null;
   // Someone who moved out still has a ledger with you, so only check that it's a real person from this house.
-  if (withId != null && !(await q.get('SELECT 1 AS ok FROM household_members WHERE user_id = ? AND household_id = ?', Number.isInteger(withId) ? withId : 0, hid(req))))
+  if (withId != null && !(await q.get('SELECT 1 AS ok FROM household_members WHERE user_id = ? AND household_id = ?', toId(withId), hid(req))))
     return res.status(404).json({ error: 'Not a household member' });
   const from = req.query.from ? String(req.query.from) : null;
   const to = req.query.to ? String(req.query.to) : null;
@@ -308,9 +311,9 @@ r.post('/nudge', async (req, res) => {
   if (!bal || bal.balanceCents <= 0) throw new ValidationError("They don't owe you anything right now");
   // One reminder a day is plenty: tapping "Remind" five times shouldn't send five alerts (and emails).
   const recent = await q.get(
-    `SELECT 1 AS ok FROM notifications WHERE user_id = ? AND household_id = ? AND type = 'reminder' AND title LIKE ?
+    `SELECT 1 AS ok FROM notifications WHERE user_id = ? AND household_id = ? AND type = 'reminder' AND from_user = ?
         AND created_at >= to_char((now() - interval '20 hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
-    target, hid(req), `Reminder: you owe ${req.user.name.replace(/[%_\\]/g, (c) => `\\${c}`)} %`
+    target, hid(req), req.user.id
   );
   if (recent) return res.status(429).json({ error: `You already reminded ${bal.user.name} today. Give them a day to pay you back.` });
   await notify([target], {
@@ -319,6 +322,7 @@ r.post('/nudge', async (req, res) => {
     body: `${req.user.name} sent a friendly nudge. Record the payment in Hearth once you've paid.`,
     link: '/settle',
     householdId: hid(req),
+    fromUser: req.user.id,
   });
   res.json({ ok: true });
 });

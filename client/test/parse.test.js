@@ -149,3 +149,18 @@ VISA 18.33`;
   assert.equal(r.subtotalCents, 1833);
   assert.deepEqual(r.items.map((i) => i.name), ['Lait 2% 2 L', 'Oeufs Douz', 'Pommes 1.2 Kg', 'Pain Blanc']);
 });
+
+test('Quebec receipt: the "Montant" payment line is the total, not an item', () => {
+  const text = `MAXI
+2026-10-22
+FROMAGE 7,99
+CAFE 12,49
+SOUS-TOTAL 20,48
+TPS 0,00
+TVQ 0,00
+TOTAL 20,48
+MONTANT 20,48`;
+  const r = parseReceipt(text, { today });
+  assert.equal(r.totalCents, 2048);
+  assert.ok(!r.items.some((i) => /montant/i.test(i.name)), 'no Montant item');
+});
