@@ -7,13 +7,14 @@ import { person, house, addBill, joinAndApprove, q, sum, base } from './harness.
 
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 // Repeating bills go by Canada's date, which can be a day behind UTC's; yesterday (UTC) is always due.
+// The rent is dated yesterday too, so its day of the month matches; otherwise two rents come due when this runs on the 1st.
 const yesterdayUtc = () => new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 
 test('bugbash 12.1: moving out counts a repeating bill that is due but not made yet', async () => {
   for (const leave of ['move', 'delete']) {
     const { people } = await house(3);
     const [, b, c] = people;
-    const rent = await addBill(c, { title: 'Rent', amountCents: 200000, paidBy: c.id, participants: [{ userId: b.id }, { userId: c.id }], date: todayUtc(), repeat: 'monthly' });
+    const rent = await addBill(c, { title: 'Rent', amountCents: 200000, paidBy: c.id, participants: [{ userId: b.id }, { userId: c.id }], date: yesterdayUtc(), repeat: 'monthly' });
     // b pays their share of this month, so they're all square for now...
     assert.equal((await b.c.post(`/bills/${rent.id}/pay-share`)).status, 201);
     // ...but the next rent is already due and nothing has made it yet.

@@ -762,6 +762,10 @@ button.row {
   font-size: 0.875rem;
   white-space: nowrap;
 }
+.row-year {
+  display: block;
+  font-size: 0.8rem;
+}
 .row-main {
   min-width: 0;
 }

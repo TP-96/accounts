@@ -17,6 +17,14 @@ export function shortDate(iso) {
   return dt.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
 }
 
+/** The same date in two parts, for narrow date columns. The year is null for dates in the current year, as in shortDate. */
+export function dayAndYear(iso) {
+  if (!iso) return { day: '', year: null };
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const day = new Date(y, m - 1, d).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' });
+  return { day, year: y === new Date().getFullYear() ? null : String(y) };
+}
+
 export function timeAgo(ts) {
   if (!ts) return '';
   // Server sends ISO strings ("2026-10-26T22:05:00.000Z"); older SQLite rows were "2026-10-26 22:05:00".

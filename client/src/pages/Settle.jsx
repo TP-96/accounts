@@ -1,7 +1,8 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useSession, useData } from '../lib/session.jsx';
-import { money, shortDate, METHOD_LABELS } from '../lib/format.js';
+import { money, METHOD_LABELS } from '../lib/format.js';
+import RowDate from '../components/RowDate.jsx';
 import { useActions } from '../components/Layout.jsx';
 import MoneyTabs from '../components/MoneyTabs.jsx';
 import { Avatar, Loading } from '../components/ui.jsx';
@@ -80,7 +81,7 @@ export default function Settle() {
               <ul className="rows">
                 {pay.payments.map((p) => (
                   <li key={p.id} className="row">
-                    <span className="row-date">{shortDate(p.date)}</span>
+                    <RowDate iso={p.date} />
                     <span className="row-main">
                       <span className="row-title">
                         {name(p.fromUser)} paid {name(p.toUser).replace(/^You$/, 'you')}
