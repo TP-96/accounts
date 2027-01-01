@@ -4,6 +4,7 @@ import { Download } from 'lucide-react';
 import { useSession, useData } from '../lib/session.jsx';
 import { downloadExport } from '../lib/api.js';
 import { money, shortDate, today } from '../lib/format.js';
+import RowDate from '../components/RowDate.jsx';
 import { readRange, ledgerPath, dayBefore, emptyRangeText, PRESETS, presetRange, whichPreset, rangeLabel } from '../lib/dateRange.js';
 import MoneyTabs from '../components/MoneyTabs.jsx';
 import { Avatar, Loading } from '../components/ui.jsx';
@@ -150,7 +151,7 @@ export default function Ledger() {
                 {from && (
                   <tr className="opening">
                     <td className="num" style={{ whiteSpace: 'nowrap' }}>
-                      {shortDate(dayBefore(from))}
+                      <RowDate iso={dayBefore(from)} className="" />
                     </td>
                     <td>
                       <span>Balance going in</span>
@@ -166,7 +167,7 @@ export default function Ledger() {
                 {rows.map((r) => (
                   <tr key={`${r.kind}-${r.refId}-${r.counterpart.id}`}>
                     <td className="num" style={{ whiteSpace: 'nowrap' }}>
-                      {shortDate(r.date)}
+                      <RowDate iso={r.date} className="" />
                     </td>
                     <td>
                       <span className="kind">{r.kind === 'bill' ? 'Bill' : 'Payment'}</span>

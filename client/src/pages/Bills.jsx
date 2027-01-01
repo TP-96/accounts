@@ -4,6 +4,7 @@ import { Plus, Repeat } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useSession, useData } from '../lib/session.jsx';
 import { money, shortDate, timeAgo, CATEGORY_LABELS } from '../lib/format.js';
+import RowDate from '../components/RowDate.jsx';
 import { useActions } from '../components/Layout.jsx';
 import { CategoryTag, Loading } from '../components/ui.jsx';
 
@@ -146,7 +147,7 @@ export default function Bills() {
                   return (
                     <li key={b.id}>
                       <Link to={`/bills/${b.id}`} className="row">
-                        <span className="row-date">{shortDate(b.date)}</span>
+                        <RowDate iso={b.date} />
                         <span className="row-main">
                           <span className="row-title">
                             {b.title}
@@ -185,7 +186,7 @@ export default function Bills() {
             <ul className="rows" style={{ marginTop: 10 }}>
               {deleted.bills.map((b) => (
                 <li key={b.id} className="row">
-                  <span className="row-date">{shortDate(b.date)}</span>
+                  <RowDate iso={b.date} />
                   <span className="row-main">
                     <span className="row-title">{b.title}</span>
                     <span className="row-meta">Deleted {timeAgo(b.deletedAt)}</span>

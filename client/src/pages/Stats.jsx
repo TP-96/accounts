@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useSession, useData } from '../lib/session.jsx';
 import { money, shortDate, CATEGORY_LABELS } from '../lib/format.js';
+import RowDate from '../components/RowDate.jsx';
 import { MonthlyChart, HBarChart, monthLabel } from '../components/Charts.jsx';
 import { Avatar, Loading } from '../components/ui.jsx';
 
@@ -364,7 +365,7 @@ function MonthView({ ym, setMonth }) {
                 {data.bills.map((b) => (
                   <li key={b.id}>
                     <Link to={`/bills/${b.id}`} className="row">
-                      <span className="row-date">{shortDate(b.date)}</span>
+                      <RowDate iso={b.date} />
                       <span className="row-main">
                         <span className="row-title">{b.title}</span>
                         <span className="row-meta">

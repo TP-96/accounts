@@ -3,7 +3,8 @@ import { Plus, Copy } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { PUBLIC_URL } from '../lib/platform.js';
 import { useSession, useData } from '../lib/session.jsx';
-import { money, shortDate, timeAgo } from '../lib/format.js';
+import { money, timeAgo } from '../lib/format.js';
+import RowDate from '../components/RowDate.jsx';
 import { useActions } from '../components/Layout.jsx';
 import { Avatar, CategoryTag, Loading } from '../components/ui.jsx';
 import { JoinRequests } from './Settings.jsx';
@@ -118,7 +119,7 @@ export default function Dashboard() {
                 return (
                   <li key={b.id}>
                     <Link to={`/bills/${b.id}`} className="row">
-                      <span className="row-date">{shortDate(b.date)}</span>
+                      <RowDate iso={b.date} />
                       <span className="row-main">
                         <span className="row-title">
                           {b.title}
